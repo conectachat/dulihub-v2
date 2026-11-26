@@ -125,7 +125,7 @@
 
 ---
 
-### Tarefa 1: valores e datas por extenso
+### Task 1: valores e datas por extenso
 
 **Arquivos:**
 - Criar: `src/lib/contrato/extenso.ts`
@@ -179,7 +179,7 @@ it.each([
   git commit -m "feat(contrato): valores e datas por extenso"
   ```
 
-### Tarefa 2: os nós, a montagem, a cláusula de pagamento e os dados da ficha
+### Task 2: os nós, a montagem, a cláusula de pagamento e os dados da ficha
 
 **Arquivos:**
 - Criar: `src/lib/contrato/nos.ts`, `src/lib/contrato/pagamento.ts`, `src/lib/contrato/montagem.ts`, `src/lib/contrato/dados.ts`
@@ -284,7 +284,7 @@ it.each([
 - [ ] **Passo 6:** `bun x vitest run src/lib/contrato` → PASSA.
 - [ ] **Passo 7: commit.** `feat(contrato): montagem do contrato com peças calculadas e cláusula de pagamento`.
 
-### Tarefa 3: o Plate do contrato — kit de edição, kit estático, prévia e Word no servidor
+### Task 3: o Plate do contrato — kit de edição, kit estático, prévia e Word no servidor
 
 **Arquivos:**
 - Criar:
@@ -345,7 +345,7 @@ it.each([
 - [ ] **Passo 8:** `bun x vitest run src/components/contrato src/lib/contrato` → PASSA. Depois, `bun run typecheck` e `bun run lint` em zero.
 - [ ] **Passo 9: commit.** `feat(contrato): editor, prévia e Word do contrato`.
 
-### Tarefa 4: banco do contrato (migration 0072)
+### Task 4: banco do contrato (migration 0072)
 
 **Arquivos:**
 - Criar: `supabase/migrations/0072_contrato_texto.sql`
@@ -421,7 +421,7 @@ it.each([
 - [ ] **Passo 8:** `bun run verify` → verde.
 - [ ] **Passo 9: commit.** Migration, tipos, teste, `banco.md` e o histórico juntos: `feat(contrato): tabelas e funções do contrato (0072)`.
 
-### Tarefa 5: Texto do contrato no tipo de visto
+### Task 5: Texto do contrato no tipo de visto
 
 **Arquivos:**
 - Modificar:
@@ -453,7 +453,7 @@ it.each([
 - [ ] **Passo 4:** o mesmo comando → PASSA. Depois, `bun run verify`.
 - [ ] **Passo 5: commit.** `feat(contrato): texto do contrato no tipo de visto`.
 
-### Tarefa 6: Configurações → Contrato
+### Task 6: Configurações → Contrato
 
 **Arquivos:**
 - Criar:
@@ -506,7 +506,7 @@ it.each([
 - [ ] **Passo 4:** o mesmo comando → PASSA. Depois, `bun run verify`. A fumaça cobre a rota nova sozinha, porque as seções vêm de `ALL_SECTIONS`.
 - [ ] **Passo 5: commit.** `feat(contrato): Configurações → Contrato com Ver exemplo`.
 
-### Tarefa 7: o cartão Contrato no lead — o que falta, Gerar contrato
+### Task 7: o cartão Contrato no lead — o que falta, Gerar contrato
 
 **Arquivos:**
 - Criar:
@@ -574,7 +574,7 @@ it.each([
 - [ ] **Passo 4:** o mesmo comando → PASSA. Depois, `bun run verify`.
 - [ ] **Passo 5: commit.** `feat(contrato): gerar contrato no lead`.
 
-### Tarefa 8: a página do contrato — prévia, Editar, Gerar de novo, Baixar Word
+### Task 8: a página do contrato — prévia, Editar, Gerar de novo, Baixar Word
 
 **Arquivos:**
 - Criar:
@@ -624,7 +624,7 @@ it.each([
 - [ ] **Passo 4:** o mesmo comando → PASSA. Depois, `bun run verify`.
 - [ ] **Passo 5: commit.** `feat(contrato): prévia, edição e Word do contrato`.
 
-### Tarefa 9: leads de teste — marca na criação, selo e nunca cliente (migration 0073)
+### Task 9: leads de teste — marca na criação, selo e nunca cliente (migration 0073)
 
 **Arquivos:**
 - Criar: `supabase/migrations/0073_leads_de_teste.sql`
@@ -676,7 +676,7 @@ it.each([
   - a assinatura nova de `criar_oportunidade`.
 - [ ] **Passo 8: commit.** `feat(contrato): leads de teste para as simulações (0073)`.
 
-### Tarefa 10: documentação, verificação final e revisão
+### Task 10: documentação, verificação final e revisão
 
 **Arquivos:**
 - Modificar:
