@@ -41,6 +41,7 @@ import { ParceiroDialog } from "./parceiro-dialog";
 import { StageStatusesEditor } from "./stage-statuses-editor";
 import { StagesEditor } from "./stages-editor";
 import { TagsEditor } from "./tags-editor";
+import { TextoDoContrato } from "./texto-do-contrato";
 import { VisaTypeDialog } from "./visa-type-dialog";
 import { VisaDocumentsEditor } from "./visa-documents-editor";
 import { VisaStagesEditor } from "./visa-stages-editor";
@@ -368,6 +369,8 @@ export function SecaoTipoDeVisto({ userId, visaId }: { userId: string; visaId: s
           />
         </TabsContent>
       </Tabs>
+
+      <TextoDoContrato visto={visto} />
     </div>
   );
 }

@@ -46,6 +46,7 @@ const {
   moveStage,
   moveStageStatus,
   saveParceiro,
+  salvarTextoDoContrato,
   setDefaultStageStatus,
   toggleVisaDocument,
   updateTag,
@@ -599,5 +600,50 @@ describe("saveParceiro no aparelho", () => {
       id: "p1",
       patch: { name: "Thais Fabrini", phone: "3055550199" },
     });
+  });
+});
+
+describe("texto do contrato do visto", () => {
+  async function semearVisto() {
+    await banco.tabela("visa_types").put({
+      id: "v1",
+      organization_id: ORG,
+      name: "EB-1A",
+      position: 0,
+      is_active: true,
+      currency: "BRL",
+      updated_at: "2026-09-21T10:00:00Z",
+    });
+  }
+
+  it("enfileira o update com o corpo", async () => {
+    await semearVisto();
+    const corpo = [{ type: "p", children: [{ text: "Assessoria para o visto EB-1A." }] }];
+
+    const r = await salvarTextoDoContrato("v1", corpo);
+
+    expect(r.ok).toBe(true);
+    const [item] = await fila.fila.toArray();
+    expect(item.rotulo).toBe("Alterar o texto do contrato do visto EB-1A");
+    expect(item.passos).toHaveLength(1);
+    expect(item.passos[0]).toMatchObject({
+      tipo: "update",
+      tabela: "visa_types",
+      id: "v1",
+      patch: { contract_text: corpo },
+    });
+  });
+
+  it("corpo sem texto nenhum grava null", async () => {
+    await semearVisto();
+
+    const r = await salvarTextoDoContrato("v1", [
+      { type: "p", children: [{ text: "" }] },
+      { type: "p", children: [{ text: "   " }] },
+    ]);
+
+    expect(r.ok).toBe(true);
+    const [item] = await fila.fila.toArray();
+    expect(item.passos[0]).toMatchObject({ patch: { contract_text: null } });
   });
 });

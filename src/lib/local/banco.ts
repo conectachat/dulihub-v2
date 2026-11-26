@@ -28,7 +28,9 @@ import type { Armazem, Linha } from "./espelho";
  *   dito em `docs/plano.md`.
  */
 
-export const VERSAO_DO_ESPELHO = 3;
+// 4: `visa_types.contract_text` (texto do contrato) — a coluna nova desce nas
+// linhas antigas com a recarga completa.
+export const VERSAO_DO_ESPELHO = 4;
 
 /** As tabelas espelhadas neste estágio: a Configuração e o que ela usa. */
 export const TABELAS_ESPELHADAS = [

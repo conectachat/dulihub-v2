@@ -16,6 +16,7 @@ import {
   ultimaSincronia,
 } from "@/lib/local/sincronizador";
 import { usuarioLocal } from "@/lib/local/usuario";
+import type { CorpoDoContrato, NoDoContrato } from "@/lib/contrato/nos";
 import { parseWholeNumber } from "@/lib/numbers";
 import { flattenTree, paiVisivel } from "@/lib/tree";
 
@@ -770,6 +771,40 @@ export async function saveVisaType(
  * sozinho, o Dexie não. Sem os passos, a tela do visto continuaria mostrando
  * as etapas de um molde que já não existe.
  */
+function temTexto(nos: NoDoContrato[]): boolean {
+  return nos.some((no) => (no.text ?? "").trim() !== "" || temTexto(no.children ?? []));
+}
+
+/**
+ * O texto que entra na cláusula 1.1 do contrato deste visto. Corpo sem texto
+ * nenhum (só parágrafos vazios) grava `null`: "sem texto" é um estado só, e é
+ * o que a tela e a montagem do contrato testam.
+ */
+export async function salvarTextoDoContrato(
+  visaTypeId: string,
+  corpo: CorpoDoContrato | null,
+): Promise<ActionState> {
+  const ctx = await contexto();
+  if ("erro" in ctx) return falhou(ctx.erro);
+
+  const { visto } = await tipoDeVistoLocal(ctx.banco, ctx.fila, visaTypeId);
+  const contract_text = corpo && temTexto(corpo) ? corpo : null;
+
+  return gravarLocal(ctx, {
+    alvo: visaTypeId,
+    depende: dependeDe(await naFila(ctx), visaTypeId),
+    rotulo: `Alterar o texto do contrato do visto ${visto?.name ?? ""}`.trim(),
+    passos: [
+      {
+        tipo: "update",
+        tabela: "visa_types",
+        id: visaTypeId,
+        patch: { contract_text },
+      },
+    ],
+  });
+}
+
 export async function deleteVisaType(formData: FormData): Promise<ActionState> {
   const id = formData.get("id");
   if (typeof id !== "string") return falhou("Tipo de visto não informado.");
