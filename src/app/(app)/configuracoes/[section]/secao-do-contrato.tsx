@@ -13,6 +13,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import {
   lerModeloDoContrato,
+  SEM_INTERNET,
   salvarModeloDoContrato,
   type ModeloDoContrato,
   type VistoComTexto,
@@ -25,7 +26,6 @@ import { hojeEmSaoPaulo } from "@/lib/formatar";
 import { METODOS, ROTULO_DO_METODO, type Metodo } from "@/lib/parcelas";
 import { createClient } from "@/lib/supabase/client";
 
-const SEM_INTERNET = "Configurações → Contrato precisa de internet.";
 const CORPO_VAZIO: CorpoDoContrato = [{ type: "p", children: [{ text: "" }] }];
 const TEXTO_SEM_VISTO: CorpoDoContrato = [{ type: "p", children: [{ text: "[Texto do contrato do visto]" }] }];
 
@@ -61,12 +61,12 @@ export function SecaoDoContrato({ organizationId, daGestao }: { organizationId: 
     lerModeloDoContrato(createClient(), organizationId)
       .then((r) => {
         if (!vivo) return;
-        setCarga(
-          r.error ? { estado: "erro", mensagem: r.error } : { estado: "pronto", modelo: r.modelo, vistos: r.vistos },
-        );
+        if (r.error === SEM_INTERNET) setCarga({ estado: "sem-internet" });
+        else if (r.error) setCarga({ estado: "erro", mensagem: r.error });
+        else setCarga({ estado: "pronto", modelo: r.modelo, vistos: r.vistos });
       })
       .catch(() => {
-        if (vivo) setCarga({ estado: "sem-internet" });
+        if (vivo) setCarga({ estado: "erro", mensagem: "Não foi possível abrir o modelo. Tente de novo." });
       });
     return () => {
       vivo = false;
@@ -117,7 +117,7 @@ function Formulario({
         setMensagem({ texto: "Modelo salvo.", erro: false });
       }
     } catch {
-      setMensagem({ texto: SEM_INTERNET, erro: true });
+      setMensagem({ texto: "Não foi possível salvar. Tente de novo.", erro: true });
     } finally {
       setSalvando(false);
     }

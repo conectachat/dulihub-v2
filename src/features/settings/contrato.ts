@@ -4,6 +4,7 @@ import { falhou, gravou, type ActionState } from "@/lib/action-state";
 import type { CorpoDoContrato } from "@/lib/contrato/nos";
 import { traduzirErro } from "@/lib/erros";
 import { METODOS, type Metodo } from "@/lib/parcelas";
+import { caiuARede } from "@/lib/queda-de-rede";
 import type { Database, Json } from "@/lib/supabase/database.types";
 
 /**
@@ -28,6 +29,12 @@ export type ModeloDoContrato = {
 };
 
 export type VistoComTexto = { name: string; contract_text: CorpoDoContrato | null };
+
+export const SEM_INTERNET = "Configurações → Contrato precisa de internet.";
+
+/** Rede fora vira a frase da tela; o resto, a tradução de sempre. */
+const fraseDoErro = (erro: Parameters<typeof traduzirErro>[0]) =>
+  caiuARede(erro) ? SEM_INTERNET : traduzirErro(erro);
 
 const MUDOU = "O modelo mudou enquanto você olhava. Atualize a página.";
 
@@ -62,7 +69,7 @@ export async function lerModeloDoContrato(
   ]);
 
   const erro = linha.error ?? vistos.error;
-  if (erro) return { modelo: null, vistos: [], error: traduzirErro(erro) };
+  if (erro) return { modelo: null, vistos: [], error: fraseDoErro(erro) };
 
   const t = linha.data;
   return {
@@ -103,7 +110,7 @@ export async function salvarModeloDoContrato(
       .insert({ organization_id: organizationId, ...campos })
       .select("updated_at")
       .single();
-    if (error) return falhou(error.code === "23505" ? MUDOU : traduzirErro(error));
+    if (error) return falhou(error.code === "23505" ? MUDOU : fraseDoErro(error));
     return { ...gravou(), versao: data.updated_at };
   }
 
@@ -113,7 +120,7 @@ export async function salvarModeloDoContrato(
     .eq("organization_id", organizationId)
     .eq("updated_at", modelo.versao)
     .select("updated_at");
-  if (error) return falhou(traduzirErro(error));
+  if (error) return falhou(fraseDoErro(error));
   const [linha] = data ?? [];
   if (!linha) return falhou(MUDOU);
   return { ...gravou(), versao: linha.updated_at };

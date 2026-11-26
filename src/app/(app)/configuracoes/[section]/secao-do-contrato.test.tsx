@@ -21,6 +21,7 @@ vi.mock("@/features/settings/contrato", () => ({
     error: null,
   })),
   salvarModeloDoContrato: vi.fn(),
+  SEM_INTERNET: "Configurações → Contrato precisa de internet.",
 }));
 // O Plate só existe no navegador de verdade; aqui basta um marcador.
 vi.mock("@/components/contrato/editor-do-contrato", () => ({

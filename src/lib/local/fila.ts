@@ -1,5 +1,6 @@
 import { NADA_GRAVADO, traduzirErro } from "@/lib/erros";
 import { novoId } from "@/lib/id";
+import { caiuARede } from "@/lib/queda-de-rede";
 
 import type { Linha } from "./espelho";
 
@@ -178,19 +179,6 @@ export type ResultadoDaDrenagem = {
 const ESPERAR = new Set(["PGRST301", "503", "08006", "57P01"]);
 
 const SEM_CONEXAO = "Sem conexão com o servidor.";
-
-/**
- * Queda de rede que chegou como **resposta**, não como exceção.
- *
- * É o que o supabase-js faz em POST, PATCH e DELETE: `status` 0, `code`
- * vazio, mensagem do `fetch`. Sem isto, Wi-Fi sem saída marcava cada
- * gravação pendente como recusada, com o botão "Descartar" (G6).
- */
-function caiuARede(falha: Falha): boolean {
-  if (!falha) return false;
-  if (falha.status === 0) return true;
-  return !falha.code && /fetch|network|load failed/i.test(falha.message ?? "");
-}
 
 /**
  * Erros do Postgres que passam sozinhos: conflito de transação, trava,

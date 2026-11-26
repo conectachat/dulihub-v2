@@ -75,3 +75,37 @@ describe("lerModeloDoContrato", () => {
     expect(r.vistos).toEqual([{ name: "EB-2", contract_text: null }]);
   });
 });
+
+describe("queda de rede (resposta, não exceção)", () => {
+  const SEM_INTERNET = "Configurações → Contrato precisa de internet.";
+  const queda = { message: "TypeError: Failed to fetch", code: "" };
+
+  it("ler com a rede fora diz que precisa de internet", async () => {
+    const falha = async () => ({ data: null, error: queda });
+    const supabase = {
+      from: () => ({ select: () => ({ eq: () => ({ maybeSingle: falha, order: falha }) }) }),
+    };
+
+    const r = await lerModeloDoContrato(supabase as never, "o1");
+
+    expect(r.error).toBe(SEM_INTERNET);
+  });
+
+  it("salvar (update) com a rede fora diz que precisa de internet", async () => {
+    const select = async () => ({ data: null, error: { ...queda, status: 0 } });
+    const supabase = { from: () => ({ update: () => ({ eq: () => ({ eq: () => ({ select }) }) }) }) };
+
+    const r = await salvarModeloDoContrato(supabase as never, "o1", modelo("v1"));
+
+    expect(r.error).toBe(SEM_INTERNET);
+  });
+
+  it("salvar (insert) com a rede fora diz que precisa de internet", async () => {
+    const single = async () => ({ data: null, error: queda });
+    const supabase = { from: () => ({ insert: () => ({ select: () => ({ single }) }) }) };
+
+    const r = await salvarModeloDoContrato(supabase as never, "o1", modelo(null));
+
+    expect(r.error).toBe(SEM_INTERNET);
+  });
+});
