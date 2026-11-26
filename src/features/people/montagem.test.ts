@@ -41,6 +41,12 @@ describe("montarLinhaDoTempo", () => {
     expect(item.system).toBe(true);
   });
 
+  it("contrato gerado é registro do sistema: não se apaga (0072)", () => {
+    const [item] = montarLinhaDoTempo([], [atividade("a1", "contrato", "2026-11-26T12:00:00Z")]);
+
+    expect(item.system).toBe(true);
+  });
+
   it("vencimento renegociado é registro do sistema: não se apaga (24/nov)", () => {
     const [item] = montarLinhaDoTempo(
       [],

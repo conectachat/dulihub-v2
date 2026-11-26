@@ -7,6 +7,7 @@ import {
   CalendarClock,
   CalendarDays,
   ClipboardCheck,
+  FileSignature,
   History,
   Mail,
   MessageSquare,
@@ -48,6 +49,7 @@ const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   registration_submitted: ClipboardCheck,
   virou_cliente: BadgeCheck,
   forma_de_pagamento: Wallet,
+  contrato: FileSignature,
   vencimento_alterado: CalendarClock,
 };
 
@@ -64,6 +66,8 @@ const LABELS: Record<string, string> = {
   virou_cliente: "Virou cliente",
   // Gravado pela confirmação e pelo Refazer da forma de pagamento (0058).
   forma_de_pagamento: "Forma de pagamento",
+  // Gravado pelo Gerar contrato e pelo Gerar de novo (0072).
+  contrato: "Contrato",
   // Gravado pelo Mudar vencimento da parcela (24/nov).
   vencimento_alterado: "Vencimento",
 };

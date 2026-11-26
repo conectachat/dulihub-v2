@@ -53,6 +53,7 @@ export const TIPOS_DO_SISTEMA = [
   "virou_cliente",
   "forma_de_pagamento",
   "vencimento_alterado",
+  "contrato",
 ];
 
 const SYSTEM_TYPES = new Set(TIPOS_DO_SISTEMA);

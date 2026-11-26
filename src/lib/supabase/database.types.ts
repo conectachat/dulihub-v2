@@ -82,6 +82,131 @@ export type Database = {
           },
         ]
       }
+      contract_templates: {
+        Row: {
+          body: Json
+          created_at: string
+          id: string
+          method_phrases: Json
+          organization_id: string
+          signer_email: string | null
+          signer_name: string | null
+          signer_title: string | null
+          updated_at: string
+        }
+        Insert: {
+          body?: Json
+          created_at?: string
+          id?: string
+          method_phrases?: Json
+          organization_id: string
+          signer_email?: string | null
+          signer_name?: string | null
+          signer_title?: string | null
+          updated_at?: string
+        }
+        Update: {
+          body?: Json
+          created_at?: string
+          id?: string
+          method_phrases?: Json
+          organization_id?: string
+          signer_email?: string | null
+          signer_name?: string | null
+          signer_title?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "contract_templates_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: true
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      contract_versions: {
+        Row: {
+          body: Json
+          created_at: string
+          created_by: string | null
+          id: string
+          number: number
+          opportunity_id: string
+          organization_id: string
+          person_updated_at: string
+          plan_response_id: string
+          status: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          body: Json
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          number: number
+          opportunity_id: string
+          organization_id: string
+          person_updated_at: string
+          plan_response_id: string
+          status?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          body?: Json
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          number?: number
+          opportunity_id?: string
+          organization_id?: string
+          person_updated_at?: string
+          plan_response_id?: string
+          status?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "contract_versions_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "contract_versions_opportunity_same_org"
+            columns: ["opportunity_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "opportunities"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "contract_versions_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "contract_versions_response_same_org"
+            columns: ["plan_response_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "payment_plan_responses"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "contract_versions_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       deleted_rows: {
         Row: {
           deleted_at: string
@@ -2222,6 +2347,7 @@ export type Database = {
       visa_types: {
         Row: {
           base_price: number | null
+          contract_text: Json | null
           created_at: string
           currency: string
           description: string | null
@@ -2235,6 +2361,7 @@ export type Database = {
         }
         Insert: {
           base_price?: number | null
+          contract_text?: Json | null
           created_at?: string
           currency?: string
           description?: string | null
@@ -2248,6 +2375,7 @@ export type Database = {
         }
         Update: {
           base_price?: number | null
+          contract_text?: Json | null
           created_at?: string
           currency?: string
           description?: string | null
@@ -2400,6 +2528,10 @@ export type Database = {
         }
         Returns: string
       }
+      editar_contrato: {
+        Args: { p_corpo: Json; p_versao: string; p_versao_lida: string }
+        Returns: string
+      }
       enviar_ficha_de_cadastro: {
         Args: { p_consentimento: string; p_dados: Json; p_token: string }
         Returns: undefined
@@ -2420,11 +2552,30 @@ export type Database = {
         }
         Returns: Json
       }
+      gerar_contrato: {
+        Args: {
+          p_corpo: Json
+          p_negocio: string
+          p_pessoa_versao: string
+          p_resposta: string
+        }
+        Returns: string
+      }
       marcar_como_cliente: {
         Args: { p_desde?: string; p_pessoa: string }
         Returns: undefined
       }
       reabrir_negocio: { Args: { p_negocio: string }; Returns: undefined }
+      regerar_contrato: {
+        Args: {
+          p_corpo: Json
+          p_pessoa_versao: string
+          p_resposta: string
+          p_versao: string
+          p_versao_lida: string
+        }
+        Returns: string
+      }
       reordenar_irmaos: {
         Args: { p_ids: string[]; p_tabela: string }
         Returns: undefined
@@ -2454,6 +2605,7 @@ export type Database = {
           tabela: string
         }[]
       }
+      ultimo_dia_para_assinar: { Args: never; Returns: string }
       voltar_forma_para_rascunho: {
         Args: { p_de?: string; p_negocio: string }
         Returns: undefined
