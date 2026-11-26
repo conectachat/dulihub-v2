@@ -34,6 +34,8 @@ import { telefoneCompleto } from "@/lib/formatar";
 import { useSincronia } from "@/lib/local/estado";
 import { bancoDoUsuario, filaDoUsuario } from "@/lib/local/sincronizador";
 import { motivoDoPrazo, validadeDoEspelho } from "@/lib/local/sessao";
+import { vinculoLocal } from "@/lib/local/organizacao-local";
+import { ehDaGestao } from "@/lib/gestao";
 import { useUsuarioLocal } from "@/lib/local/usuario";
 
 import { DocumentTypesEditor } from "./document-types-editor";
@@ -307,10 +309,23 @@ export function SecaoTiposDeVisto({ userId }: { userId: string }) {
 
 /** Um tipo de visto: etapas e documentos exigidos. */
 export function SecaoTipoDeVisto({ userId, visaId }: { userId: string; visaId: string }) {
-  const dados = useEspelho(userId, (banco, fila) => tipoDeVistoLocal(banco, fila, visaId));
+  const dados = useEspelho(userId, async (banco, fila) => {
+    const [conteudo, vinculo] = await Promise.all([
+      tipoDeVistoLocal(banco, fila, visaId),
+      vinculoLocal(banco, userId),
+    ]);
+    return {
+      ...conteudo,
+      // Só a gestão da organização do visto edita o texto do contrato.
+      podeEditarContrato:
+        !!conteudo.visto &&
+        vinculo?.organizationId === conteudo.visto.organization_id &&
+        ehDaGestao(vinculo.papel),
+    };
+  });
 
   if (!dados) return <Esperando />;
-  const { visto, etapas, catalogo, exigencias } = dados;
+  const { visto, etapas, catalogo, exigencias, podeEditarContrato } = dados;
 
   if (!visto) {
     return (
@@ -370,7 +385,7 @@ export function SecaoTipoDeVisto({ userId, visaId }: { userId: string; visaId: s
         </TabsContent>
       </Tabs>
 
-      <TextoDoContrato visto={visto} />
+      <TextoDoContrato visto={visto} podeEditar={podeEditarContrato} />
     </div>
   );
 }

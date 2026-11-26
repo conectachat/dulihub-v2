@@ -1,3 +1,4 @@
+import { ehDaGestao } from "@/lib/gestao";
 import { escolherOrganizacao } from "@/lib/escolher-organizacao";
 import { traduzirErro } from "@/lib/erros";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -84,14 +85,7 @@ export async function contextoAtual() {
 export const SEM_ORGANIZACAO =
   "Sua conta não está vinculada a nenhuma organização.";
 
-/**
- * "É da gestão": `owner` ou `admin` — a mesma regra de
- * `private.current_user_manages`, que o banco aplica de novo. Na tela, decide
- * só o que aparece; quem decide de verdade é o banco.
- */
-export function ehDaGestao(papel: PapelNaOrganizacao | null | undefined): boolean {
-  return papel === "owner" || papel === "admin";
-}
+export { ehDaGestao };
 
 /**
  * Se quem chama é da gestão da organização **do registro** (contato,

@@ -25,7 +25,14 @@ function corpoDoVisto(visto: Tables<"visa_types">): CorpoDoContrato | null {
  * O texto que entra na cláusula 1.1 do contrato deste visto.
  * Lê do visto que já vem do espelho; grava pela fila, como o resto.
  */
-export function TextoDoContrato({ visto }: { visto: Tables<"visa_types"> }) {
+export function TextoDoContrato({
+  visto,
+  podeEditar,
+}: {
+  visto: Tables<"visa_types">;
+  /** Só a gestão edita (o banco recusa o resto: `visa_types_write`). */
+  podeEditar: boolean;
+}) {
   const corpo = corpoDoVisto(visto);
 
   return (
@@ -37,16 +44,17 @@ export function TextoDoContrato({ visto }: { visto: Tables<"visa_types"> }) {
             Entra na cláusula 1.1 do contrato dos processos deste visto.
           </p>
         </div>
+        {podeEditar ? (
         <FormDialog
           acao={async (_anterior: ActionState, dados: FormData) => {
+            const bruto = dados.get("corpo");
+            let novo: CorpoDoContrato | null = null;
             try {
-              const bruto = dados.get("corpo");
-              const novo =
-                typeof bruto === "string" && bruto ? (JSON.parse(bruto) as CorpoDoContrato) : null;
-              return await salvarTextoDoContrato(visto.id, novo);
+              if (typeof bruto === "string" && bruto) novo = JSON.parse(bruto) as CorpoDoContrato;
             } catch {
               return falhou("Não foi possível ler o texto. Tente de novo.");
             }
+            return salvarTextoDoContrato(visto.id, novo);
           }}
           titulo="Texto do contrato"
           descricao={`O que o contrato diz sobre o serviço de ${visto.name}.`}
@@ -59,6 +67,7 @@ export function TextoDoContrato({ visto }: { visto: Tables<"visa_types"> }) {
         >
           <CampoDoTexto inicial={corpo} />
         </FormDialog>
+        ) : null}
       </div>
 
       {corpo ? (

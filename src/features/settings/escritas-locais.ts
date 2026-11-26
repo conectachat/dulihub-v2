@@ -764,13 +764,6 @@ export async function saveVisaType(
   });
 }
 
-/**
- * Exclui o molde inteiro.
- *
- * Mesma razão da cascata do catálogo: o servidor apaga etapas e exigências
- * sozinho, o Dexie não. Sem os passos, a tela do visto continuaria mostrando
- * as etapas de um molde que já não existe.
- */
 function temTexto(nos: NoDoContrato[]): boolean {
   return nos.some((no) => (no.text ?? "").trim() !== "" || temTexto(no.children ?? []));
 }
@@ -805,6 +798,13 @@ export async function salvarTextoDoContrato(
   });
 }
 
+/**
+ * Exclui o molde inteiro.
+ *
+ * Mesma razão da cascata do catálogo: o servidor apaga etapas e exigências
+ * sozinho, o Dexie não. Sem os passos, a tela do visto continuaria mostrando
+ * as etapas de um molde que já não existe.
+ */
 export async function deleteVisaType(formData: FormData): Promise<ActionState> {
   const id = formData.get("id");
   if (typeof id !== "string") return falhou("Tipo de visto não informado.");
