@@ -178,3 +178,45 @@ describe("noDiaDoEnvio", () => {
     expect(pecasEditadas(novo)).toEqual(["Válido até"]);
   });
 });
+
+describe("pagamento sem prefixo", () => {
+  const semPrefixo: NoDoContrato = { type: "bloco_do_contrato", bloco: "pagamento", children: [{ text: "" }] };
+
+  it("montarContrato numera como 3.x", () => {
+    const corpo = montarContrato([semPrefixo], dados);
+    const bloco = achar(corpo, "peca_bloco")[0]!;
+    expect(textoDe(bloco.children![0]!)).toMatch(/^3\.1 Pela prestação/);
+    expect(textoDe(bloco.children![1]!)).toMatch(/^3\.2 Pagamento/);
+    expect(pecasEditadas(corpo)).toEqual([]);
+  });
+
+  it("regerarPecas numera como 3.x", () => {
+    const antigo: NoDoContrato = { type: "peca_bloco", bloco: "pagamento", hash: "00000000", children: [p("velho")] };
+    const novo = regerarPecas([antigo], dados);
+    expect(textoDe(achar(novo, "peca_bloco")[0]!.children![0]!)).toMatch(/^3\.1 Pela prestação/);
+  });
+});
+
+describe("hash estável diante do editor", () => {
+  const embaralhar = (no: NoDoContrato, i = { n: 0 }): NoDoContrato => {
+    const filhos = no.children?.map((c) => embaralhar(c, i));
+    const entradas = Object.entries({ ...no, ...(filhos ? { children: filhos } : {}) }).reverse();
+    return Object.fromEntries([["id", `id${i.n++}`], ...entradas]) as NoDoContrato;
+  };
+
+  it("id acrescentado e chaves em outra ordem não contam como edição", () => {
+    const corpo = montarContrato(modelo, dados);
+    const alterado = corpo.map((no) => {
+      if (no.type !== "peca_campo" && no.type !== "peca_bloco") return no;
+      return { ...no, children: no.children!.map((c) => embaralhar(c)) };
+    });
+    expect(pecasEditadas(alterado)).toEqual([]);
+  });
+
+  it("trocar um texto ainda acusa a peça", () => {
+    const corpo = montarContrato(modelo, dados);
+    const cpf = achar(corpo, "peca_campo").find((n) => n.campo === "cpf")!;
+    cpf.children = [embaralhar({ text: "999" })];
+    expect(pecasEditadas(corpo)).toEqual(["CPF"]);
+  });
+});

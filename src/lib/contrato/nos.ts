@@ -88,12 +88,30 @@ function filhosSemPecasAninhadas(filhos: NoDoContrato[]): NoDoContrato[] {
 }
 
 /**
+ * Forma canônica: sem `id` (o Plate acrescenta) e com as chaves em ordem, para
+ * o hash não mudar com o que o editor ou o banco fazem ao nó sem ninguém
+ * editar o texto.
+ */
+function canonico(valor: unknown): unknown {
+  if (Array.isArray(valor)) return valor.map(canonico);
+  if (valor && typeof valor === "object") {
+    return Object.fromEntries(
+      Object.entries(valor)
+        .filter(([chave]) => chave !== "id")
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        .map(([chave, v]) => [chave, canonico(v)]),
+    );
+  }
+  return valor;
+}
+
+/**
  * FNV-1a de 32 bits, em 8 dígitos hexadecimais minúsculos, sobre o JSON dos
  * `children` da peça. O texto de um `peca_campo` aninhado não conta: editar só
  * o "válido até" dentro do pagamento não torna o pagamento "editado".
  */
 export function hashDaPeca(no: NoDoContrato): string {
-  const json = JSON.stringify(filhosSemPecasAninhadas(no.children ?? []));
+  const json = JSON.stringify(canonico(filhosSemPecasAninhadas(no.children ?? [])));
   let h = 0x811c9dc5;
   for (let i = 0; i < json.length; i++) {
     h ^= json.charCodeAt(i);
