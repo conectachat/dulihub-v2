@@ -9,12 +9,14 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cadastroDoContato } from "@/features/cadastro/queries";
 import { linkDoWhatsApp } from "@/features/cadastro/regras";
+import { contratoDoNegocio, insumosDoNegocio } from "@/features/contratos/queries";
 import { obterNegocio } from "@/features/opportunities/queries";
 import { equipeDaOrganizacao } from "@/features/pages/queries";
 import { trilhaDoFunil } from "@/features/opportunities/regras";
 import { listTags } from "@/features/people/queries";
 import { getTimeline } from "@/features/people/timeline-queries";
 import { diaEmSaoPaulo, formatarData, hojeEmSaoPaulo, telefoneCompleto } from "@/lib/formatar";
+import { oQueFaltaParaOContrato } from "@/lib/contrato/falta";
 import { daGestaoDe } from "@/lib/organizacao";
 import { origemDoPedido } from "@/lib/origem";
 import { createClient } from "@/lib/supabase/server";
@@ -31,6 +33,7 @@ import {
   Reabrir,
   ReabrirGanho,
 } from "./acoes-do-negocio";
+import { ContratoCartao } from "./contrato-cartao";
 import { CartaoDaFormaDePagamento } from "./forma-de-pagamento";
 import { Trilha } from "./trilha";
 import { Vistos } from "./vistos";
@@ -66,12 +69,14 @@ export default async function LeadPage({
     { items: timeline, error: timelineError },
     { cadastro, error: cadastroError },
     { data: { user }, error: userError },
+    { versao: contrato, error: contratoError },
     cabecalhos,
   ] = await Promise.all([
     listTags(),
     getTimeline(pessoa.id),
     cadastroDoContato(pessoa.id),
     supabase.auth.getUser(),
+    contratoDoNegocio(negocio.id),
     headers(),
   ]);
 
@@ -80,7 +85,13 @@ export default async function LeadPage({
   if (equipeError) return <QueryError detalhe={equipeError} />;
   const nomeDoDono = equipe.find((m) => m.id === negocio.owner_id)?.nome ?? null;
 
-  const falha = tagsError ?? timelineError ?? cadastroError ?? userError?.message;
+  // O que falta para o contrato só interessa enquanto não há contrato.
+  const { insumos, error: insumosError } = contrato
+    ? { insumos: null, error: null }
+    : await insumosDoNegocio(negocio.id);
+
+  const falha =
+    tagsError ?? timelineError ?? cadastroError ?? userError?.message ?? contratoError ?? insumosError;
   if (falha) return <QueryError detalhe={falha} />;
 
   // "Ajustar data" (CRM-17) e confirmar ou refazer a forma de pagamento
@@ -285,6 +296,14 @@ export default async function LeadPage({
             fichaComumAbertaEm={
               cadastro?.linkAtual && !cadastro.linkAtual.negocio ? cadastro.linkAtual.created_at : null
             }
+          />
+
+          <ContratoCartao
+            negocioId={negocio.id}
+            versao={contrato}
+            falta={insumos ? oQueFaltaParaOContrato(insumos) : null}
+            podeMexer={podeConfirmar}
+            aberto={aberto}
           />
         </div>
 

@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { falhou, gravou, type ActionState } from "@/lib/action-state";
+import { comTexto, frasesDe } from "@/lib/contrato/leitura";
 import type { CorpoDoContrato } from "@/lib/contrato/nos";
 import { traduzirErro } from "@/lib/erros";
 import { METODOS, type Metodo } from "@/lib/parcelas";
@@ -37,19 +38,6 @@ const fraseDoErro = (erro: Parameters<typeof traduzirErro>[0]) =>
   caiuARede(erro) ? SEM_INTERNET : traduzirErro(erro);
 
 const MUDOU = "O modelo mudou enquanto você olhava. Atualize a página.";
-
-const comTexto = (v: Json | null): CorpoDoContrato | null =>
-  Array.isArray(v) && v.length > 0 ? (v as unknown as CorpoDoContrato) : null;
-
-function frasesDe(bruto: Json): Partial<Record<Metodo, string>> {
-  if (!bruto || typeof bruto !== "object" || Array.isArray(bruto)) return {};
-  const frases: Partial<Record<Metodo, string>> = {};
-  for (const metodo of METODOS) {
-    const frase = bruto[metodo];
-    if (typeof frase === "string") frases[metodo] = frase;
-  }
-  return frases;
-}
 
 export async function lerModeloDoContrato(
   supabase: Banco,
