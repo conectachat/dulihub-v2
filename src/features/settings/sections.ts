@@ -1,6 +1,7 @@
 import {
   Building2,
   CircleDollarSign,
+  FileSignature,
   FileStack,
   Flag,
   GitBranch,
@@ -74,6 +75,12 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
         icon: Handshake,
         description:
           "Empresas que vendem e contratam a Duli para executar o processo.",
+      },
+      {
+        slug: "contrato",
+        label: "Contrato",
+        icon: FileSignature,
+        description: "O modelo do contrato, quem assina pela Duli e as frases de pagamento.",
       },
     ],
   },
