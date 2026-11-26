@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { VersaoDoContrato } from "@/features/contratos/queries";
+import type { ActionState } from "@/lib/action-state";
 import { pecaDeCampo, type CorpoDoContrato } from "@/lib/contrato/nos";
 
 /**
@@ -10,9 +11,11 @@ import { pecaDeCampo, type CorpoDoContrato } from "@/lib/contrato/nos";
  * editado à mão) e Baixar Word. Quem decide é o banco (0072).
  */
 
+type Acao = (anterior: ActionState, dados: FormData) => Promise<ActionState>;
+
 const acoes = vi.hoisted(() => ({
-  salvarContrato: vi.fn(async (_anterior: unknown, _dados: FormData) => ({ error: null, ok: true, token: "s" })),
-  gerarDeNovo: vi.fn(async (_anterior: unknown, _dados: FormData) => ({ error: null, ok: true, token: "g" })),
+  salvarContrato: vi.fn<Acao>(async () => ({ error: null, ok: true, token: "s" })),
+  gerarDeNovo: vi.fn<Acao>(async () => ({ error: null, ok: true, token: "g" })),
 }));
 vi.mock("@/features/contratos/actions", () => acoes);
 
@@ -154,7 +157,7 @@ describe("ContratoDoNegocio", () => {
       error: "O contrato mudou enquanto você olhava. Atualize a página.",
       ok: false,
       token: "e",
-    } as never);
+    });
     desenhar();
 
     fireEvent.click(screen.getByRole("button", { name: /Editar/ }));
