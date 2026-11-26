@@ -149,6 +149,16 @@ export function PecaBlocoStatic(props: SlateElementProps) {
   );
 }
 
+/**
+ * O `peca_bloco` no Word: só os blocos de dentro, sem elemento em volta. O
+ * contrato é o que o cliente assina, e o `div` da peça fica à mercê do
+ * `html-to-docx` decidir se vira um parágrafo vazio antes da cláusula. O selo
+ * não vai ao Word.
+ */
+export function PecaBlocoDocx(props: SlateElementProps) {
+  return <>{props.children}</>;
+}
+
 export const BaseCampoDoContratoPlugin = createSlatePlugin({
   key: TIPO.campo,
   node: { isElement: true, isInline: true, isVoid: true },
@@ -181,3 +191,8 @@ export const ContratoBaseKit = [
   BasePecaBlocoPlugin.withComponent(PecaBlocoStatic),
   BaseContratoPlugin,
 ];
+
+/** O kit do Word (`src/lib/contrato/word.ts`): o da prévia, com o `peca_bloco` sem invólucro. */
+export const ContratoWordKit = ContratoBaseKit.map((plugin) =>
+  plugin.key === TIPO.pecaBloco ? BasePecaBlocoPlugin.withComponent(PecaBlocoDocx) : plugin,
+);

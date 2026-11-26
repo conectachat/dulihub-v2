@@ -3,7 +3,7 @@ import "server-only";
 import { exportToDocx } from "@platejs/docx-io";
 import type { SlatePlugin, Value } from "platejs";
 
-import { ContratoBaseKit } from "@/components/contrato/contrato-base-kit";
+import { ContratoWordKit } from "@/components/contrato/contrato-base-kit";
 import { DocxExportKit } from "@/components/editor/plugins/docx-export-kit";
 
 import type { CorpoDoContrato } from "./nos";
@@ -18,7 +18,7 @@ import type { CorpoDoContrato } from "./nos";
  */
 export async function wordDoContrato(corpo: CorpoDoContrato): Promise<Buffer> {
   const blob = await exportToDocx(corpo as Value, {
-    editorPlugins: [...ContratoBaseKit, ...DocxExportKit] as SlatePlugin[],
+    editorPlugins: [...ContratoWordKit, ...DocxExportKit] as SlatePlugin[],
   });
   return Buffer.from(await blob.arrayBuffer());
 }

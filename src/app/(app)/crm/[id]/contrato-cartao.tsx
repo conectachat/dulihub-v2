@@ -11,16 +11,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { gerarContrato } from "@/features/contratos/actions";
 import type { VersaoDoContrato } from "@/features/contratos/queries";
 import { ESTADO_INICIAL } from "@/lib/action-state";
+import { SITUACAO_DO_CONTRATO } from "@/lib/contrato/situacao";
 import { formatarData } from "@/lib/formatar";
-
-const SITUACAO: Record<string, string> = {
-  rascunho: "em rascunho",
-  enviando: "sendo enviado",
-  enviada: "enviado",
-  assinada: "assinado",
-  recusada: "recusado",
-  cancelada: "cancelado",
-};
 
 /**
  * O cartão "Contrato" do lead (contrato, etapa A): o que falta para gerar,
@@ -59,7 +51,7 @@ export function ContratoCartao({
         {versao ? (
           <>
             <p>
-              Contrato {SITUACAO[versao.status] ?? versao.status} — versão {versao.number}, gerado em{" "}
+              Contrato {SITUACAO_DO_CONTRATO[versao.status] ?? versao.status} — versão {versao.number}, gerado em{" "}
               {formatarData(versao.created_at)}
             </p>
             <div className="flex flex-wrap gap-2">

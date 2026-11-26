@@ -47,6 +47,65 @@ export async function contratoDoNegocio(
   };
 }
 
+/**
+ * O negócio, visto da página do contrato: de quem é (para `podeEditar`), se
+ * está aberto e o nome de quem assina. A RLS decide se ele aparece.
+ */
+export async function negocioDoContrato(negocioId: string): Promise<{
+  negocio: { organization_id: string; owner_id: string | null; status: string; nome: string } | null;
+  error: string | null;
+}> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("opportunities")
+    .select("organization_id, owner_id, status, person:people(full_name)")
+    .eq("id", negocioId)
+    .maybeSingle();
+
+  if (error) return { negocio: null, error: fraseDoErro(error) };
+  if (!data) return { negocio: null, error: null };
+  const { person, ...resto } = data;
+  return { negocio: { ...resto, nome: person?.full_name ?? "" }, error: null };
+}
+
+/**
+ * Uma versão para o Word: o corpo gravado e o nome da pessoa, para o nome do
+ * arquivo. Versão de outra organização volta como nenhuma, igual à que não
+ * existe — quem filtra é a RLS.
+ */
+export async function versaoParaOWord(
+  versaoId: string,
+): Promise<{ versao: { body: CorpoDoContrato; nome: string } | null; error: string | null }> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("contract_versions")
+    .select("body, negocio:opportunities(person:people(full_name))")
+    .eq("id", versaoId)
+    .maybeSingle();
+
+  if (error) return { versao: null, error: fraseDoErro(error) };
+  if (!data) return { versao: null, error: null };
+  return {
+    versao: {
+      body: Array.isArray(data.body) ? (data.body as unknown as CorpoDoContrato) : [],
+      nome: data.negocio?.person?.full_name ?? "",
+    },
+    error: null,
+  };
+}
+
+/**
+ * O último dia para assinar se o contrato for enviado hoje, em `AAAA-MM-DD`
+ * (0072). É a regra do banco, não da tela: a prévia e o Word mostram o mesmo.
+ */
+export async function ultimoDiaParaAssinar(): Promise<{ dia: string | null; error: string | null }> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("ultimo_dia_para_assinar");
+  if (error) return { dia: null, error: fraseDoErro(error) };
+  if (!data) return { dia: null, error: "O prazo para assinar não veio do banco." };
+  return { dia: data, error: null };
+}
+
 export type InsumosLidos = {
   insumos: InsumosDoContrato | null;
   /** Só quando nada falta. */

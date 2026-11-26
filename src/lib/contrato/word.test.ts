@@ -70,6 +70,33 @@ describe("wordDoContrato", () => {
     expect(xml).toContain("B2");
   });
 
+  it("o bloco calculado não deixa parágrafo vazio antes dele no Word", async () => {
+    // O Word é o que o cliente assina: linha em branco que a prévia não tem
+    // não pode aparecer antes da cláusula de serviços nem da cláusula 3.
+    const buffer = await wordDoContrato([
+      { type: "h2", children: [{ text: "1. Objeto" }] },
+      pecaDeBloco("servicos", undefined, [
+        { type: "p", children: [{ text: "Assessoria para o visto EB-2 NIW." }] },
+      ]),
+      { type: "h2", children: [{ text: "3. Pagamento" }] },
+      pecaDeBloco("pagamento", "3", [
+        { type: "p", children: [{ text: "3.1 Pela prestação dos serviços." }] },
+        { type: "p", children: [{ text: "3.2 Pagamento à vista." }] },
+      ]),
+    ]);
+
+    const paragrafos = [...(await xmlDo(buffer)).matchAll(/<w:p\/>|<w:p\b[^>]*>[\s\S]*?<\/w:p>/g)].map((m) =>
+      [...m[0].matchAll(/<w:t\b[^>]*>([^<]*)<\/w:t>/g)].map((t) => t[1]).join(""),
+    );
+    expect(paragrafos).toEqual([
+      "1. Objeto",
+      "Assessoria para o visto EB-2 NIW.",
+      "3. Pagamento",
+      "3.1 Pela prestação dos serviços.",
+      "3.2 Pagamento à vista.",
+    ]);
+  });
+
   it("não quebra com imagem nem com tipo desconhecido, e o texto solto sai", async () => {
     const buffer = await wordDoContrato([
       ...corpo,
