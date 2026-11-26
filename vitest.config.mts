@@ -32,6 +32,14 @@ export default defineConfig({
     // `/D:/Projetos%20Apps/...` — barra sobrando e espaço codificado —, e o
     // alias silenciosamente não resolve. Ficou escondido enquanto todo teste
     // importava por caminho relativo; o primeiro `@/...` derrubou a suíte.
-    alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
+    alias: {
+      "@": fileURLToPath(new URL("./src", import.meta.url)),
+      // `import "server-only"` não é pacote instalado: o Next resolve sozinho
+      // (para o módulo vazio no servidor, para o que lança no navegador).
+      // O teste roda como servidor, então recebe o vazio — o mesmo do Next.
+      "server-only": fileURLToPath(
+        new URL("./node_modules/next/dist/compiled/server-only/empty.js", import.meta.url),
+      ),
+    },
   },
 });

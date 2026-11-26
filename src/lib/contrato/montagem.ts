@@ -26,7 +26,7 @@ export type DadosDoContrato = {
 };
 
 /** O pagamento é a cláusula 3 do modelo da Duli: sem prefixo no nó, numera 3.1, 3.2… */
-const PREFIXO_DO_PAGAMENTO = "3";
+export const PREFIXO_DO_PAGAMENTO = "3";
 
 function conteudoDoBloco(bloco: BlocoDoContrato, prefixo: string | undefined, dados: DadosDoContrato) {
   if (bloco === "servicos") return structuredClone(dados.servicos.flat());
