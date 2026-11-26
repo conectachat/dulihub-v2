@@ -85,13 +85,14 @@ export default async function LeadPage({
   if (equipeError) return <QueryError detalhe={equipeError} />;
   const nomeDoDono = equipe.find((m) => m.id === negocio.owner_id)?.nome ?? null;
 
-  // O que falta para o contrato só interessa enquanto não há contrato.
+  // O que falta para o contrato só interessa enquanto não há contrato. Um
+  // defeito aqui é do cartão: vai para dentro dele, e o lead abre.
   const { insumos, error: insumosError } = contrato
     ? { insumos: null, error: null }
-    : await insumosDoNegocio(negocio.id);
+    : await insumosDoNegocio(negocio.id, { comDados: false });
 
   const falha =
-    tagsError ?? timelineError ?? cadastroError ?? userError?.message ?? contratoError ?? insumosError;
+    tagsError ?? timelineError ?? cadastroError ?? userError?.message ?? contratoError;
   if (falha) return <QueryError detalhe={falha} />;
 
   // "Ajustar data" (CRM-17) e confirmar ou refazer a forma de pagamento
@@ -302,6 +303,7 @@ export default async function LeadPage({
             negocioId={negocio.id}
             versao={contrato}
             falta={insumos ? oQueFaltaParaOContrato(insumos) : null}
+            problema={insumosError}
             podeMexer={podeConfirmar}
             aberto={aberto}
           />

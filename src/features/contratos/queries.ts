@@ -3,6 +3,7 @@ import { oQueFaltaParaOContrato, type InsumosDoContrato } from "@/lib/contrato/f
 import { comTexto, frasesDe } from "@/lib/contrato/leitura";
 import type { DadosDoContrato } from "@/lib/contrato/montagem";
 import type { CorpoDoContrato } from "@/lib/contrato/nos";
+import { fraseDoErro } from "@/lib/erros";
 import { formaParaOClienteSchema } from "@/lib/forma-do-cliente";
 import { formatarDia, hojeEmSaoPaulo } from "@/lib/formatar";
 import { createClient } from "@/lib/supabase/server";
@@ -38,7 +39,7 @@ export async function contratoDoNegocio(
     .limit(1)
     .maybeSingle();
 
-  if (error) return { versao: null, error: error.message };
+  if (error) return { versao: null, error: fraseDoErro(error) };
   if (!data) return { versao: null, error: null };
   return {
     versao: { ...data, body: Array.isArray(data.body) ? (data.body as unknown as CorpoDoContrato) : [] },
@@ -80,22 +81,30 @@ const CAMPOS_DA_PESSOA =
  * regra de `fichaRecebida`; a forma é a última resposta confirmada, na ordem
  * do banco (`answered_at`, `created_at` — do mais novo).
  */
-export async function insumosDoNegocio(negocioId: string): Promise<InsumosLidos> {
+export async function insumosDoNegocio(
+  negocioId: string,
+  { comDados = true }: { comDados?: boolean } = {},
+): Promise<InsumosLidos> {
   const supabase = await createClient();
 
   const { data: negocio, error: erroDoNegocio } = await supabase
     .from("opportunities")
     .select(
       `organization_id, person_id, status,
-       itens:opportunity_items(visa_name, position, created_at, visa_types(name, contract_text))`,
+       itens:opportunity_items(visa_name, position, created_at, visa_type_id, visa_types(name, contract_text))`,
     )
     .eq("id", negocioId)
     .maybeSingle();
-  if (erroDoNegocio) return SEM_LEITURA(erroDoNegocio.message);
+  if (erroDoNegocio) return SEM_LEITURA(fraseDoErro(erroDoNegocio));
   if (!negocio) return SEM_LEITURA("Negócio não encontrado.");
 
+  // A tela do lead só precisa de `insumos`: pessoa, resposta e prazo são de
+  // quem monta o contrato (`comDados`), e um defeito neles não pode tirar a
+  // tela do ar.
   const [pessoa, links, modelo, plano, prazo] = await Promise.all([
-    supabase.from("people").select(CAMPOS_DA_PESSOA).eq("id", negocio.person_id).maybeSingle(),
+    comDados
+      ? supabase.from("people").select(CAMPOS_DA_PESSOA).eq("id", negocio.person_id).maybeSingle()
+      : null,
     supabase
       .from("registration_forms")
       .select("created_at, reviewed_at")
@@ -109,16 +118,44 @@ export async function insumosDoNegocio(negocioId: string): Promise<InsumosLidos>
       .eq("organization_id", negocio.organization_id)
       .maybeSingle(),
     supabase.from("payment_plans").select("id, status").eq("opportunity_id", negocioId).maybeSingle(),
-    supabase.rpc("ultimo_dia_para_assinar"),
+    comDados ? supabase.rpc("ultimo_dia_para_assinar") : null,
   ]);
 
-  const erro = pessoa.error ?? links.error ?? modelo.error ?? plano.error ?? prazo.error;
-  if (erro) return SEM_LEITURA(erro.message);
+  const erro = pessoa?.error ?? links.error ?? modelo.error ?? plano.error ?? prazo?.error;
+  if (erro) return SEM_LEITURA(fraseDoErro(erro));
+
+  const formaConfirmada = plano.data?.status === "confirmada";
+  const ficha = links.data?.[0] ?? null;
+  const corpoDoModelo = modelo.data && Array.isArray(modelo.data.body) ? modelo.data.body : [];
+
+  const itens = [...negocio.itens].sort(
+    (a, b) => a.position - b.position || (a.created_at < b.created_at ? -1 : 1),
+  );
+  const insumos: InsumosDoContrato = {
+    negocioAberto: negocio.status === "open",
+    ficha: { recebida: ficha !== null, conferida: ficha?.reviewed_at != null },
+    formaConfirmada,
+    vistos: itens.map((item) => ({
+      visa_name: item.visa_name,
+      tipo: item.visa_types ? { contract_text: comTexto(item.visa_types.contract_text) } : null,
+    })),
+    modelo: corpoDoModelo.length > 0 ? { corpo: corpoDoModelo as unknown as CorpoDoContrato } : null,
+  };
+
+  const semDados: InsumosLidos = {
+    insumos,
+    dados: null,
+    resposta: null,
+    pessoaVersao: null,
+    validoAte: null,
+    error: null,
+  };
+  if (!comDados || !pessoa || !prazo) return semDados;
+
   if (!pessoa.data) return SEM_LEITURA("Contato não encontrado.");
   const ultimoDia = prazo.data;
   if (!ultimoDia) return SEM_LEITURA("O prazo para assinar não veio do banco.");
 
-  const formaConfirmada = plano.data?.status === "confirmada";
   const { data: respostas, error: erroDaResposta } = plano.data
     ? await supabase
         .from("payment_plan_responses")
@@ -129,33 +166,15 @@ export async function insumosDoNegocio(negocioId: string): Promise<InsumosLidos>
         .order("created_at", { ascending: false })
         .limit(1)
     : { data: null, error: null };
-  if (erroDaResposta) return SEM_LEITURA(erroDaResposta.message);
+  if (erroDaResposta) return SEM_LEITURA(fraseDoErro(erroDaResposta));
   const resposta = respostas?.[0] ?? null;
-
-  const ficha = links.data?.[0] ?? null;
-  const corpoDoModelo = modelo.data && Array.isArray(modelo.data.body) ? modelo.data.body : [];
-
-  const insumos: InsumosDoContrato = {
-    negocioAberto: negocio.status === "open",
-    ficha: { recebida: ficha !== null, conferida: ficha?.reviewed_at != null },
-    formaConfirmada,
-    vistos: [...negocio.itens]
-      .sort((a, b) => a.position - b.position || (a.created_at < b.created_at ? -1 : 1))
-      .map((item) => ({
-        visa_name: item.visa_name,
-        tipo: item.visa_types ? { contract_text: comTexto(item.visa_types.contract_text) } : null,
-      })),
-    modelo: corpoDoModelo.length > 0 ? { corpo: corpoDoModelo as unknown as CorpoDoContrato } : null,
-  };
 
   const { updated_at: pessoaVersao, ...campos } = pessoa.data;
   const base: InsumosLidos = {
-    insumos,
-    dados: null,
+    ...semDados,
     resposta: resposta?.id ?? null,
     pessoaVersao,
     validoAte: formatarDia(ultimoDia),
-    error: null,
   };
 
   if (oQueFaltaParaOContrato(insumos) !== null) return base;
@@ -164,8 +183,16 @@ export async function insumosDoNegocio(negocioId: string): Promise<InsumosLidos>
   const forma = formaParaOClienteSchema.safeParse(resposta.snapshot);
   if (!forma.success) return SEM_LEITURA("A forma de pagamento confirmada veio num formato inesperado.");
 
-  // Nada falta: todo visto tem tipo e texto.
-  const textos = insumos.vistos.map((v) => v.tipo?.contract_text ?? []);
+  // Nada falta: todo visto tem tipo e texto. Um texto por tipo de visto, na
+  // ordem do negócio (P6): dois itens do mesmo tipo não repetem a cláusula.
+  const vistosDoTipo = new Set<string>();
+  const servicos: CorpoDoContrato[] = [];
+  itens.forEach((item, i) => {
+    const chave = item.visa_type_id;
+    if (chave && vistosDoTipo.has(chave)) return;
+    if (chave) vistosDoTipo.add(chave);
+    servicos.push(insumos.vistos[i].tipo?.contract_text ?? []);
+  });
 
   return {
     ...base,
@@ -175,7 +202,7 @@ export async function insumosDoNegocio(negocioId: string): Promise<InsumosLidos>
         { nome: modelo.data.signer_name ?? "", cargo: modelo.data.signer_title ?? "" },
         { hoje: hojeEmSaoPaulo(), validoAte: ultimoDia },
       ),
-      servicos: textos,
+      servicos,
       forma: forma.data,
       frases: frasesDe(modelo.data.method_phrases),
     },

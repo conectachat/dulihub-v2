@@ -34,6 +34,7 @@ export function ContratoCartao({
   negocioId,
   versao,
   falta,
+  problema = null,
   podeMexer,
   aberto,
 }: {
@@ -41,6 +42,8 @@ export function ContratoCartao({
   versao: VersaoDoContrato | null;
   /** A primeira coisa que impede o contrato (`oQueFaltaParaOContrato`). */
   falta: string | null;
+  /** Um defeito de leitura que só diz respeito ao contrato: aparece no cartão, não derruba a tela. */
+  problema?: string | null;
   /** Dono do negócio ou gestão. */
   podeMexer: boolean;
   aberto: boolean;
@@ -76,6 +79,8 @@ export function ContratoCartao({
           </>
         ) : !podeMexer ? (
           <p className="text-muted-foreground">Só o dono do negócio ou a gestão mexem no contrato.</p>
+        ) : problema ? (
+          <p className="text-destructive">Não foi possível preparar o contrato: {problema}</p>
         ) : falta ? (
           <p className="text-muted-foreground">Para gerar o contrato: {falta}</p>
         ) : aberto ? (

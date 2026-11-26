@@ -16,6 +16,8 @@
  * pessoa recebe uma frase e um código curto.
  */
 
+import { caiuARede } from "./queda-de-rede";
+
 type FalhaDoBanco = {
   code?: string;
   message?: string;
@@ -103,3 +105,14 @@ export function traduzirErro(falha: FalhaDoBanco | null | undefined): string {
  */
 export const NADA_GRAVADO =
   "Nada foi alterado. O registro pode ter sido removido, ou você não tem permissão para alterá-lo.";
+
+export const SEM_REDE = "Sem conexão com o servidor. Tente de novo.";
+
+/**
+ * A frase de uma falha do banco, lida ou gravada: queda de rede (que o
+ * supabase-js devolve como resposta, com a mensagem do `fetch`) vira
+ * `SEM_REDE`; o resto, `traduzirErro`.
+ */
+export function fraseDoErro(falha: (FalhaDoBanco & { status?: number | null }) | null | undefined): string {
+  return caiuARede(falha) ? SEM_REDE : traduzirErro(falha);
+}

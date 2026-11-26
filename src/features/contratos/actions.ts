@@ -4,12 +4,11 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { falhou, gravou, type ActionState } from "@/lib/action-state";
-import { traduzirErro } from "@/lib/erros";
+import { fraseDoErro } from "@/lib/erros";
 import { oQueFaltaParaOContrato } from "@/lib/contrato/falta";
 import { montarContrato, regerarPecas } from "@/lib/contrato/montagem";
 import type { CorpoDoContrato } from "@/lib/contrato/nos";
 import { contextoAtual } from "@/lib/organizacao";
-import { caiuARede } from "@/lib/queda-de-rede";
 import type { Json } from "@/lib/supabase/database.types";
 
 import { insumosDoNegocio } from "./queries";
@@ -28,7 +27,6 @@ import { insumosDoNegocio } from "./queries";
 
 const FORMATO = "O contrato veio num formato inválido.";
 const MUDOU = "O contrato mudou enquanto você olhava. Atualize a página.";
-const SEM_REDE = "Sem conexão com o servidor. Tente de novo.";
 
 const uuid = z.string().uuid();
 const texto = z.string().min(1);
@@ -36,8 +34,7 @@ const texto = z.string().min(1);
 /** O corpo é uma lista de nós; o que é só um objeto, ou uma lista vazia, não é contrato. */
 const corpoSchema = z.array(z.record(z.string(), z.unknown())).min(1);
 
-const frase = (erro: Parameters<typeof traduzirErro>[0] & Parameters<typeof caiuARede>[0]) =>
-  caiuARede(erro) ? SEM_REDE : traduzirErro(erro);
+const frase = fraseDoErro;
 
 /** O lead e a página do contrato, de qualquer negócio: as duas rotas dinâmicas. */
 function revalidar() {

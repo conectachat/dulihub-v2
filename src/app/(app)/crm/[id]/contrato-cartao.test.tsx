@@ -87,3 +87,23 @@ describe("ContratoCartao", () => {
     expect(screen.getByRole("link", { name: "Baixar Word" })).toBeTruthy();
   });
 });
+
+describe("ContratoCartao com problema de leitura", () => {
+  it("mostra o problema dentro do cartão, sem botão", () => {
+    render(
+      <ContratoCartao
+        negocioId={NEGOCIO}
+        versao={null}
+        falta={null}
+        problema="Sem conexão com o servidor. Tente de novo."
+        podeMexer
+        aberto
+      />,
+    );
+
+    expect(
+      screen.getByText("Não foi possível preparar o contrato: Sem conexão com o servidor. Tente de novo."),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Gerar contrato" })).toBeNull();
+  });
+});
