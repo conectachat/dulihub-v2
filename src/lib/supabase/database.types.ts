@@ -1968,6 +1968,48 @@ export type Database = {
           },
         ]
       }
+      receivable_changes: {
+        Row: {
+          after: Json | null
+          before: Json | null
+          changed_at: string
+          changed_by: string | null
+          changed_by_name: string
+          id: string
+          installment_id: string | null
+          operation: string
+          organization_id: string
+          person_id: string | null
+          receivable_id: string
+        }
+        Insert: {
+          after?: Json | null
+          before?: Json | null
+          changed_at?: string
+          changed_by?: string | null
+          changed_by_name: string
+          id?: string
+          installment_id?: string | null
+          operation: string
+          organization_id: string
+          person_id?: string | null
+          receivable_id: string
+        }
+        Update: {
+          after?: Json | null
+          before?: Json | null
+          changed_at?: string
+          changed_by?: string | null
+          changed_by_name?: string
+          id?: string
+          installment_id?: string | null
+          operation?: string
+          organization_id?: string
+          person_id?: string | null
+          receivable_id?: string
+        }
+        Relationships: []
+      }
       receivables: {
         Row: {
           amount: number
