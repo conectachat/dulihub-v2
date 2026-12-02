@@ -2551,6 +2551,10 @@ export type Database = {
         }
         Returns: Json
       }
+      criar_cobranca: {
+        Args: { p_cobranca: Json; p_parcelas: Json }
+        Returns: string
+      }
       criar_oportunidade: {
         Args: {
           p_confirmar_contato_parecido: boolean
