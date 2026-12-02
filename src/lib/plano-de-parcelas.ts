@@ -1,3 +1,4 @@
+import { hojeEmSaoPaulo } from "@/lib/formatar";
 import { novoId } from "@/lib/id";
 import { parseMoney } from "@/lib/numbers";
 import { gerarParcelas, somarMeses, type Metodo } from "@/lib/parcelas";
@@ -60,7 +61,10 @@ export function ajustadoNaUltima(total: number, linhas: LinhaDoPlano[]): LinhaDo
 export function linhaNova(linhas: LinhaDoPlano[], total: number): LinhaDoPlano {
   const ultima = linhas[linhas.length - 1];
   const falta = diferencaEmCentavos(total, linhas);
-  return nova(falta > 0 ? comoDigitado(falta) : "", somarMeses(ultima.due_on, 1), ultima.method);
+  const valor = falta > 0 ? comoDigitado(falta) : "";
+  // Tabela vazia (todas removidas): recomeça hoje, em pix.
+  if (!ultima) return nova(valor, hojeEmSaoPaulo(), "pix");
+  return nova(valor, somarMeses(ultima.due_on, 1), ultima.method);
 }
 
 export function erroDoPlano(total: number, linhas: LinhaDoPlano[]): string | null {

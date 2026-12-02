@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { hojeEmSaoPaulo } from "@/lib/formatar";
 import { parseMoney } from "@/lib/numbers";
 import {
   ajustadoNaUltima,
@@ -11,8 +12,9 @@ import {
   type LinhaDoPlano,
 } from "@/lib/plano-de-parcelas";
 
+let contador = 0;
 const linha = (amount: string, extra: Partial<LinhaDoPlano> = {}): LinhaDoPlano => ({
-  chave: amount,
+  chave: `chave-${++contador}`,
   id: `id-${amount}`,
   amount,
   due_on: "2026-11-26",
@@ -67,6 +69,13 @@ describe("linhaNova", () => {
     expect(n.method).toBe("boleto");
     expect(parseMoney(n.amount)).toBe(4);
     expect(n.paga).toBe(false);
+  });
+  it("tabela vazia: hoje, pix, o total inteiro", () => {
+    const n = linhaNova([], 500);
+    expect(n.due_on).toBe(hojeEmSaoPaulo());
+    expect(n.method).toBe("pix");
+    expect(parseMoney(n.amount)).toBe(500);
+    expect(linhaNova([], 0).amount).toBe("");
   });
   it("valor vazio se nada falta", () => {
     expect(linhaNova([linha("10")], 10).amount).toBe("");
