@@ -2629,6 +2629,15 @@ export type Database = {
         Args: { p_ids: string[]; p_tabela: string }
         Returns: undefined
       }
+      reprogramar_cobranca: {
+        Args: {
+          p_amount: number
+          p_id: string
+          p_ocorrido_em: string
+          p_parcelas: Json
+        }
+        Returns: undefined
+      }
       responder_forma_de_pagamento: {
         Args: { p_aceita: boolean; p_motivo?: string; p_token: string }
         Returns: undefined
