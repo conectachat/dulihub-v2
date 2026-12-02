@@ -18,6 +18,10 @@ import { esquecerUsuarioLocal } from "@/lib/local/usuario";
 const USUARIO = "11111111-1111-4111-8111-111111111111";
 const ORG = "22222222-2222-4222-8222-222222222222";
 const ERICK = "44444444-4444-4444-8444-444444444444";
+const OUTRA_ORG = "33333333-3333-4333-8333-333333333333";
+const P1 = "88888888-8888-4888-8888-888888888881";
+const P2 = "88888888-8888-4888-8888-888888888882";
+const COBRANCA = "99999999-9999-4999-8999-999999999999";
 
 vi.mock("@/lib/supabase/client", () => ({
   createClient: () => ({
@@ -31,9 +35,14 @@ vi.mock("@/lib/local/sincronizador", async (original) => ({
 }));
 
 const { MARCA_DA_SINCRONIA } = await import("@/lib/local/sessao");
-const { criarCobranca, darBaixa, desfazerBaixa, excluirCobranca, mudarVencimento } = await import(
-  "./escritas-locais",
-);
+const {
+  criarCobranca,
+  darBaixa,
+  desfazerBaixa,
+  editarParcelas,
+  excluirCobranca,
+  mudarVencimento,
+} = await import("./escritas-locais");
 const { cobrancasDoContato, parcelasDoAparelho } = await import("./consultas-locais");
 
 let banco: BancoLocal;
@@ -45,15 +54,37 @@ function formulario(campos: Record<string, string>) {
   return dados;
 }
 
+/** O plano como a tela manda: o texto de `paraEnvio`. */
+function plano(...parcelas: [string, number, string, string?][]) {
+  return JSON.stringify(
+    parcelas.map(([id, amount, due_on, method = "pix"]) => ({
+      id,
+      amount,
+      due_on,
+      method,
+      organization_id: ORG,
+    })),
+  );
+}
+
 const base = {
   person_id: ERICK,
   title: "EB-1A — honorários",
-  amount: "12.000,00",
+  amount: "31.000,00",
   currency: "USD",
-  quantidade: "4",
-  primeiro_vencimento: "2026-11-05",
-  method: "pix",
+  parcelas: plano([P1, 16000, "2026-11-26"], [P2, 15000, "2026-12-10", "cartao"]),
 };
+
+/** O item de um passo só, e o passo, que tem de ser rpc. */
+async function unicoRpc() {
+  const itens = await fila.fila.toArray();
+  expect(itens).toHaveLength(1);
+  const [item] = itens;
+  expect(item.passos).toHaveLength(1);
+  const passo = item.passos[0];
+  if (passo.tipo !== "rpc") throw new Error("O passo devia ser rpc.");
+  return { item, passo };
+}
 
 beforeEach(async () => {
   esquecerUsuarioLocal();
@@ -77,6 +108,14 @@ beforeEach(async () => {
     created_at: "2024-01-01T00:00:00Z",
     updated_at: "2026-10-01T10:00:00Z",
   });
+  // O Erick é de outra organização (cliente de parceiro): a cobrança nasce
+  // com a dele, não com a de quem clicou.
+  await banco.tabela("people").put({
+    id: ERICK,
+    organization_id: OUTRA_ORG,
+    full_name: "Erick",
+    updated_at: "2026-10-01T10:00:00Z",
+  });
   await banco.marcas.put({ tabela: MARCA_DA_SINCRONIA, valor: new Date().toISOString() });
 });
 
@@ -88,48 +127,67 @@ afterEach(async () => {
 });
 
 describe("criarCobranca", () => {
-  it("a cobrança e as parcelas sobem como um item só", async () => {
+  it("sobe como um passo só, a criar_cobranca, com a organização da pessoa", async () => {
+    // A organização de quem clicou é a ORG; a do Erick, no espelho, é outra.
     const estado = await criarCobranca({ error: null }, formulario(base));
 
     expect(estado.error).toBeNull();
-    const [item] = await fila.fila.toArray();
-    expect(item.passos).toHaveLength(5);
-    expect(item.passos[0]).toMatchObject({
-      tipo: "insert",
-      tabela: "receivables",
-      linha: { organization_id: ORG, person_id: ERICK, amount: 12000, currency: "USD" },
+    const { item, passo } = await unicoRpc();
+    expect(passo.nome).toBe("criar_cobranca");
+    const cobranca = passo.args.p_cobranca as Record<string, unknown>;
+    expect(item.alvo).toBe(cobranca.id);
+    expect(item.depende).toEqual([]);
+    expect(cobranca).toMatchObject({
+      organization_id: OUTRA_ORG,
+      person_id: ERICK,
+      title: "EB-1A — honorários",
+      amount: 31000,
+      currency: "USD",
     });
-    // Todas as parcelas apontam para a cobrança recém-criada.
-    const idDaCobranca = item.alvo;
-    for (const passo of item.passos.slice(1)) {
-      expect(passo).toMatchObject({
-        tipo: "insert",
-        tabela: "installments",
-        linha: { receivable_id: idDaCobranca },
-      });
-    }
+    expect(passo.args.p_parcelas).toEqual([
+      { id: P1, amount: 16000, due_on: "2026-11-26", method: "pix", organization_id: OUTRA_ORG },
+      { id: P2, amount: 15000, due_on: "2026-12-10", method: "cartao", organization_id: OUTRA_ORG },
+    ]);
   });
 
   it("o valor em português não vira cem vezes ele mesmo", async () => {
     const estado = await criarCobranca(
       { error: null },
-      formulario({ ...base, amount: "2.000,00", quantidade: "1" }),
+      formulario({ ...base, amount: "2.000,00", parcelas: plano([P1, 2000, "2026-11-26"]) }),
     );
 
     expect(estado.error).toBeNull();
-    const [item] = await fila.fila.toArray();
-    const passo = item.passos[0];
-    if (passo.tipo !== "insert") throw new Error("O primeiro passo devia ser o insert.");
-    expect(passo.linha.amount).toBe(2000);
+    const { passo } = await unicoRpc();
+    expect((passo.args.p_cobranca as { amount: number }).amount).toBe(2000);
   });
 
-  it("entrada maior que o total é recusada antes de virar parcela", async () => {
+  it("soma aberta é recusada com a frase do banco, e nada entra na fila", async () => {
+    const estado = await criarCobranca({ error: null }, formulario({ ...base, amount: "30.500,00" }));
+
+    expect(estado.error).toBe("A soma das parcelas precisa fechar com o total.");
+    expect(await fila.fila.count()).toBe(0);
+  });
+
+  it("valor com três decimais é recusado como decimal, não lido como milhar", async () => {
     const estado = await criarCobranca(
       { error: null },
-      formulario({ ...base, entrada: "20.000,00" }),
+      formulario({
+        ...base,
+        amount: "1.000,00",
+        parcelas: plano([P1, 333.335, "2026-11-26"], [P2, 666.665, "2026-12-26"]),
+      }),
     );
 
-    expect(estado.error).toMatch(/entrada/i);
+    expect(estado.error).toBe("Valor com mais de dois decimais.");
+    expect(await fila.fila.count()).toBe(0);
+  });
+
+  it("pessoa que o aparelho não tem é recusada", async () => {
+    await banco.tabela("people").clear();
+
+    const estado = await criarCobranca({ error: null }, formulario(base));
+
+    expect(estado.error).toBe("Cliente não encontrado neste aparelho.");
     expect(await fila.fila.count()).toBe(0);
   });
 
@@ -234,7 +292,7 @@ describe("dar baixa", () => {
   it("grava a data e a cotação daquele dia", async () => {
     await darBaixa(
       { error: null },
-      formulario({ id: PARCELA, paid_on: "2026-10-03", paid_rate: "5,42", moeda: "USD" }),
+      formulario({ id: PARCELA, receivable_id: "c1", paid_on: "2026-10-03", paid_rate: "5,42", moeda: "USD" }),
     );
 
     const [item] = await fila.fila.toArray();
@@ -251,7 +309,7 @@ describe("dar baixa", () => {
     // fechamento do mês como R$ 5.425.000.
     await darBaixa(
       { error: null },
-      formulario({ id: PARCELA, paid_on: "2026-10-03", paid_rate: "5,425", moeda: "USD" }),
+      formulario({ id: PARCELA, receivable_id: "c1", paid_on: "2026-10-03", paid_rate: "5,425", moeda: "USD" }),
     );
 
     const [item] = await fila.fila.toArray();
@@ -261,7 +319,7 @@ describe("dar baixa", () => {
   it("cotação fora do normal é recusada", async () => {
     const estado = await darBaixa(
       { error: null },
-      formulario({ id: PARCELA, paid_on: "2026-10-03", paid_rate: "5425", moeda: "USD" }),
+      formulario({ id: PARCELA, receivable_id: "c1", paid_on: "2026-10-03", paid_rate: "5425", moeda: "USD" }),
     );
 
     expect(estado.error).toMatch(/fora do normal/i);
@@ -274,7 +332,7 @@ describe("dar baixa", () => {
     // parcela fica paga em US$ e fora do recebido em reais.
     const estado = await darBaixa(
       { error: null },
-      formulario({ id: PARCELA, paid_on: "2026-10-03", paid_rate: "", moeda: "USD" }),
+      formulario({ id: PARCELA, receivable_id: "c1", paid_on: "2026-10-03", paid_rate: "", moeda: "USD" }),
     );
 
     expect(estado.error).toBeNull();
@@ -287,7 +345,7 @@ describe("dar baixa", () => {
     // recebido em reais sem ninguém saber.
     const estado = await darBaixa(
       { error: null },
-      formulario({ id: PARCELA, paid_on: "2026-10-03", paid_rate: "abc", moeda: "USD" }),
+      formulario({ id: PARCELA, receivable_id: "c1", paid_on: "2026-10-03", paid_rate: "abc", moeda: "USD" }),
     );
 
     expect(estado.error).toBe("Cotação fora do normal — confira (ex.: 5,42)");
@@ -297,7 +355,7 @@ describe("dar baixa", () => {
   it("cotação zero é recusada — o banco também recusa", async () => {
     const estado = await darBaixa(
       { error: null },
-      formulario({ id: PARCELA, paid_on: "2026-10-03", paid_rate: "0", moeda: "USD" }),
+      formulario({ id: PARCELA, receivable_id: "c1", paid_on: "2026-10-03", paid_rate: "0", moeda: "USD" }),
     );
 
     expect(estado.error).toBe("Cotação fora do normal — confira (ex.: 5,42)");
@@ -307,7 +365,7 @@ describe("dar baixa", () => {
   it("em real, a cotação vai nula — o banco recusa cotação sem sentido", async () => {
     const estado = await darBaixa(
       { error: null },
-      formulario({ id: PARCELA, paid_on: "2026-10-03", moeda: "BRL" }),
+      formulario({ id: PARCELA, receivable_id: "c1", paid_on: "2026-10-03", moeda: "BRL" }),
     );
 
     expect(estado.error).toBeNull();
@@ -316,7 +374,7 @@ describe("dar baixa", () => {
   });
 
   it("desfazer a baixa limpa data e cotação juntas", async () => {
-    await desfazerBaixa(formulario({ id: PARCELA }));
+    await desfazerBaixa(formulario({ id: PARCELA, receivable_id: "c1" }));
 
     const [item] = await fila.fila.toArray();
     expect(item.passos[0]).toMatchObject({
@@ -428,5 +486,167 @@ describe("mudar o vencimento", () => {
 
     expect(estado.error).toBe("Parcela não encontrada neste aparelho.");
     expect(await fila.fila.count()).toBe(0);
+  });
+});
+
+describe("editarParcelas", () => {
+  // A cobrança do Renato: 31.000 em 15.500 pago em 26/11 + 15.500 em aberto.
+  beforeEach(async () => {
+    await banco.tabela("receivables").put({
+      id: COBRANCA,
+      organization_id: OUTRA_ORG,
+      person_id: ERICK,
+      title: "EB-2 NIW",
+      amount: 31000,
+      list_amount: null,
+      currency: "BRL",
+      updated_at: "2026-11-26T10:00:00Z",
+    });
+    await banco.tabela("installments").bulkPut([
+      { id: P1, organization_id: OUTRA_ORG, receivable_id: COBRANCA, number: 1, amount: 15500, due_on: "2026-11-26", paid_on: "2026-11-26", paid_rate: null, method: "pix", updated_at: "2026-11-26T10:00:00Z" },
+      { id: P2, organization_id: OUTRA_ORG, receivable_id: COBRANCA, number: 2, amount: 15500, due_on: "2026-12-10", paid_on: null, paid_rate: null, method: "pix", updated_at: "2026-11-26T10:00:00Z" },
+    ]);
+  });
+
+  const renato = plano([P1, 16000, "2026-11-26"], [P2, 15000, "2026-12-10", "cartao"]);
+
+  it("sobe o plano inteiro num passo reprogramar_cobranca, com a hora da edição", async () => {
+    const antes = Date.now();
+    const estado = await editarParcelas(
+      { error: null },
+      formulario({ id: COBRANCA, amount: "31.000,00", parcelas: renato }),
+    );
+
+    expect(estado.error).toBeNull();
+    const { item, passo } = await unicoRpc();
+    expect(item.alvo).toBe(COBRANCA);
+    expect(item.depende).toEqual([]);
+    expect(passo.nome).toBe("reprogramar_cobranca");
+    expect(passo.args).toMatchObject({
+      p_id: COBRANCA,
+      p_amount: 31000,
+      p_parcelas: [
+        { id: P1, amount: 16000, due_on: "2026-11-26", method: "pix", organization_id: OUTRA_ORG },
+        { id: P2, amount: 15000, due_on: "2026-12-10", method: "cartao", organization_id: OUTRA_ORG },
+      ],
+    });
+    expect(Date.parse(passo.args.p_ocorrido_em as string)).toBeGreaterThanOrEqual(antes);
+  });
+
+  it("o mesmo plano não grava nada", async () => {
+    const estado = await editarParcelas(
+      { error: null },
+      formulario({
+        id: COBRANCA,
+        amount: "31.000,00",
+        parcelas: plano([P1, 15500, "2026-11-26"], [P2, 15500, "2026-12-10"]),
+      }),
+    );
+
+    expect(estado.error).toBeNull();
+    expect(await fila.fila.count()).toBe(0);
+  });
+
+  it("mudar só o total, com a soma fechando, grava", async () => {
+    const estado = await editarParcelas(
+      { error: null },
+      formulario({
+        id: COBRANCA,
+        amount: "32.000,00",
+        parcelas: plano([P1, 15500, "2026-11-26"], [P2, 16500, "2026-12-10"]),
+      }),
+    );
+
+    expect(estado.error).toBeNull();
+    const { passo } = await unicoRpc();
+    expect(passo.args.p_amount).toBe(32000);
+  });
+
+  it("soma aberta é recusada com a frase do banco", async () => {
+    const estado = await editarParcelas(
+      { error: null },
+      formulario({ id: COBRANCA, amount: "31.000,00", parcelas: plano([P1, 15500, "2026-11-26"]) }),
+    );
+
+    expect(estado.error).toBe("A soma das parcelas precisa fechar com o total.");
+    expect(await fila.fila.count()).toBe(0);
+  });
+
+  it("cobrança que o aparelho não tem é recusada", async () => {
+    const estado = await editarParcelas(
+      { error: null },
+      formulario({ id: "77777777-7777-4777-8777-777777777777", amount: "31.000,00", parcelas: renato }),
+    );
+
+    expect(estado.error).toBe("Cobrança não encontrada neste aparelho.");
+    expect(await fila.fila.count()).toBe(0);
+  });
+});
+
+describe("cobrança que ainda não subiu", () => {
+  // Criada offline: a cobrança e as parcelas só existem na fila. Quem mexe
+  // nelas tem de esperar a criação — e, se ela for recusada, cair com
+  // "depende de uma alteração recusada", não com a frase genérica.
+  async function criadaPelaFila() {
+    await criarCobranca({ error: null }, formulario(base));
+    const [item] = await fila.fila.toArray();
+    return item.alvo;
+  }
+
+  /** O item que a ação acrescentou à fila (a hora de criação pode empatar). */
+  async function itemNovo(acao: () => Promise<unknown>) {
+    const antes = new Set((await fila.fila.toArray()).map((i) => i.id));
+    await acao();
+    const novos = (await fila.fila.toArray()).filter((i) => !antes.has(i.id));
+    expect(novos).toHaveLength(1);
+    return novos[0];
+  }
+
+  it("editar depende da criação", async () => {
+    const id = await criadaPelaFila();
+
+    const item = await itemNovo(() =>
+      editarParcelas(
+        { error: null },
+        formulario({
+          id,
+          amount: "31.000,00",
+          parcelas: plano([P1, 15500, "2026-11-26"], [P2, 15500, "2026-12-10"]),
+        }),
+      ),
+    );
+
+    expect(item.depende).toEqual([id]);
+  });
+
+  it("dar baixa e desfazer dependem da cobrança, não só da parcela", async () => {
+    const id = await criadaPelaFila();
+
+    const baixa = await itemNovo(() =>
+      darBaixa(
+        { error: null },
+        formulario({ id: P1, receivable_id: id, paid_on: "2026-11-26", moeda: "BRL" }),
+      ),
+    );
+    expect(baixa.depende).toEqual([id]);
+
+    // A baixa ainda está na fila: o desfazer depende dela e da cobrança.
+    const desfazer = await itemNovo(() => desfazerBaixa(formulario({ id: P1, receivable_id: id })));
+    expect(desfazer.depende).toEqual([P1, id]);
+  });
+
+  it("mudar o vencimento depende da cobrança, e a atividade leva a organização", async () => {
+    const id = await criadaPelaFila();
+
+    const item = await itemNovo(() =>
+      mudarVencimento({ error: null }, formulario({ id: P2, due_on: "2026-12-20" })),
+    );
+
+    expect(item.depende).toEqual([id]);
+    expect(item.passos[1]).toMatchObject({
+      tipo: "insert",
+      tabela: "activities",
+      linha: { organization_id: OUTRA_ORG, person_id: ERICK },
+    });
   });
 });

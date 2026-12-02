@@ -18,9 +18,9 @@ import { usuarioLocal } from "@/lib/local/usuario";
 import { formatarDia, hojeEmSaoPaulo } from "@/lib/formatar";
 
 import { cobrancasDoContato } from "./consultas-locais";
-import { gerarParcelas } from "@/lib/parcelas";
+import { paraEnvio } from "@/lib/plano-de-parcelas";
 import type { Tables } from "@/lib/supabase/database.types";
-import { baixaSchema, cobrancaSchema, vencimentoSchema } from "./schema";
+import { baixaSchema, cobrancaSchema, parcelasSchema, vencimentoSchema } from "./schema";
 
 /**
  * As gravações do a receber, feitas **no aparelho**.
@@ -28,10 +28,9 @@ import { baixaSchema, cobrancaSchema, vencimentoSchema } from "./schema";
  * Mesmo caminho da Configuração: valida, grava na fila, pede a sincronia.
  * A tela não fica sabendo se há internet.
  *
- * A cobrança e as parcelas dela sobem **como um item só**, com vários passos.
- * Se o cabeçalho for recusado, as parcelas não sobem sozinhas — ficariam
- * penduradas numa cobrança que nunca existiu, e a fila as contaria como
- * aplicadas.
+ * A cobrança e as parcelas dela sobem **num passo só**, uma função do banco
+ * (`criar_cobranca`, `reprogramar_cobranca`) que grava tudo ou nada. Com um
+ * passo por linha, a recusa da terceira deixava as duas primeiras gravadas.
  */
 
 const SEM_ESPELHO =
@@ -93,10 +92,7 @@ export async function criarCobranca(
     amount: formData.get("amount"),
     list_amount: formData.get("list_amount"),
     currency: formData.get("currency") ?? "BRL",
-    quantidade: formData.get("quantidade"),
-    primeiro_vencimento: formData.get("primeiro_vencimento"),
-    entrada: formData.get("entrada"),
-    method: formData.get("method") ?? "pix",
+    parcelas: formData.get("parcelas"),
     project_id: formData.get("project_id"),
   });
   if (!parsed.success) return falhou(parsed.error.issues[0].message);
@@ -105,56 +101,112 @@ export async function criarCobranca(
   const ctx = await contexto();
   if ("erro" in ctx) return falhou(ctx.erro);
 
-  let parcelas;
-  try {
-    parcelas = gerarParcelas({
-      total: dados.amount,
-      quantidade: dados.quantidade,
-      primeiroVencimento: dados.primeiro_vencimento,
-      entrada: dados.entrada ?? undefined,
-    });
-  } catch (erro) {
-    // A regra recusa entrada maior que o total e quantidade inválida. A
-    // frase dela já está escrita para quem usa.
-    return falhou(erro instanceof Error ? erro.message : "Parcelamento inválido.");
-  }
+  // A organização é a da pessoa, não a de quem clicou (I24): cliente de
+  // parceiro cobrado pela Duli continua do parceiro. A função tira a mesma
+  // no banco; aqui ela serve à sobreposição (D3).
+  const pessoas = await lerTabela(ctx.banco, "people", await pendentesDaFila(ctx.fila));
+  const organizacao = pessoas.find((p) => p.id === dados.person_id)?.organization_id;
+  if (typeof organizacao !== "string") return falhou("Cliente não encontrado neste aparelho.");
 
   const id = novoId();
-  const passos: Operacao[] = [
-    {
-      tipo: "insert",
-      tabela: "receivables",
-      linha: {
-        id,
-        organization_id: ctx.organizationId,
-        person_id: dados.person_id,
-        project_id: dados.project_id,
-        title: dados.title,
-        amount: dados.amount,
-        list_amount: dados.list_amount,
-        currency: dados.currency,
-      },
-    },
-    ...parcelas.map((p) => ({
-      tipo: "insert" as const,
-      tabela: "installments",
-      linha: {
-        id: novoId(),
-        organization_id: ctx.organizationId,
-        receivable_id: id,
-        number: p.number,
-        amount: p.amount,
-        due_on: p.due_on,
-        method: dados.method,
-      },
-    })),
-  ];
-
   return gravarLocal(ctx, {
     alvo: id,
     rotulo: `Criar a cobrança ${dados.title}`,
-    passos,
+    passos: [
+      {
+        tipo: "rpc",
+        nome: "criar_cobranca",
+        args: {
+          p_cobranca: {
+            id,
+            organization_id: organizacao,
+            person_id: dados.person_id,
+            project_id: dados.project_id,
+            title: dados.title,
+            amount: dados.amount,
+            list_amount: dados.list_amount,
+            currency: dados.currency,
+          },
+          p_parcelas: paraEnvio(dados.parcelas, organizacao),
+        },
+      },
+    ],
   });
+}
+
+/**
+ * Corrige o plano de parcelas de uma cobrança: o plano inteiro sobe num passo
+ * só (`reprogramar_cobranca`), tudo-ou-nada. A conta é a mesma da criação; as
+ * regras de parcela paga ficam com a função, que tem a baixa mais recente.
+ */
+export async function editarParcelas(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const parsed = parcelasSchema.safeParse({
+    id: formData.get("id"),
+    amount: formData.get("amount"),
+    parcelas: formData.get("parcelas"),
+  });
+  if (!parsed.success) return falhou(parsed.error.issues[0].message);
+  const { id, amount, parcelas } = parsed.data;
+
+  const ctx = await contexto();
+  if ("erro" in ctx) return falhou(ctx.erro);
+
+  const itens = await pendentesDaFila(ctx.fila);
+  const [cobrancas, atuais] = await Promise.all([
+    lerTabela(ctx.banco, "receivables", itens),
+    lerTabela(ctx.banco, "installments", itens),
+  ]);
+  const cobranca = cobrancas.find((c) => c.id === id);
+  if (!cobranca) return falhou("Cobrança não encontrada neste aparelho.");
+
+  const envio = paraEnvio(parcelas, cobranca.organization_id as string);
+  const antes = new Map(
+    atuais.filter((p) => p.receivable_id === id).map((p) => [p.id, p]),
+  );
+  const igual =
+    amount === cobranca.amount &&
+    envio.length === antes.size &&
+    envio.every((p) => {
+      const a = antes.get(p.id);
+      return a && a.amount === p.amount && a.due_on === p.due_on && a.method === p.method;
+    });
+  // Nada mudou: nada a subir, nem atividade a registrar.
+  if (igual) return gravou();
+
+  return gravarLocal(ctx, {
+    alvo: id,
+    depende: dependeDe(itens, id),
+    rotulo: `Alterar as parcelas de ${cobranca.title}`,
+    passos: [
+      {
+        tipo: "rpc",
+        nome: "reprogramar_cobranca",
+        args: {
+          p_id: id,
+          p_amount: amount,
+          p_parcelas: envio,
+          // A hora da edição, não a da subida (como no vencimento).
+          p_ocorrido_em: new Date().toISOString(),
+        },
+      },
+    ],
+  });
+}
+
+/**
+ * Quem mexe numa parcela espera a parcela **e** a cobrança dela: uma parcela
+ * criada por `criar_cobranca`/`reprogramar_cobranca` ainda na fila só existe
+ * no alvo da cobrança. Sem isso, com a função recusada, a baixa cairia com a
+ * frase genérica, e não com "depende de uma alteração recusada".
+ */
+export function dependenciasDaParcela(
+  itens: ItemDaFila[],
+  parcela: { id: string; receivable_id: string },
+): string[] {
+  return [...dependeDe(itens, parcela.id), ...dependeDe(itens, parcela.receivable_id)];
 }
 
 export async function renomearCobranca(formData: FormData): Promise<ActionState> {
@@ -230,19 +282,20 @@ export async function darBaixa(
 ): Promise<ActionState> {
   const parsed = baixaSchema.safeParse({
     id: formData.get("id"),
+    receivable_id: formData.get("receivable_id"),
     paid_on: formData.get("paid_on"),
     paid_rate: formData.get("paid_rate"),
     moeda: formData.get("moeda"),
   });
   if (!parsed.success) return falhou(parsed.error.issues[0].message);
 
-  const { id, paid_on, paid_rate, moeda } = parsed.data;
+  const { id, receivable_id, paid_on, paid_rate, moeda } = parsed.data;
   const ctx = await contexto();
   if ("erro" in ctx) return falhou(ctx.erro);
 
   return gravarLocal(ctx, {
     alvo: id,
-    depende: dependeDe(await naFila(ctx), id),
+    depende: dependenciasDaParcela(await naFila(ctx), { id, receivable_id }),
     rotulo: `Dar baixa na parcela de ${formatarDia(paid_on)}`,
     passos: [
       {
@@ -259,14 +312,17 @@ export async function darBaixa(
 /** Desfaz a baixa — a parcela volta a aparecer em aberto. */
 export async function desfazerBaixa(formData: FormData): Promise<ActionState> {
   const id = formData.get("id");
-  if (typeof id !== "string") return falhou("Parcela não informada.");
+  const receivable_id = formData.get("receivable_id");
+  if (typeof id !== "string" || typeof receivable_id !== "string") {
+    return falhou("Parcela não informada.");
+  }
 
   const ctx = await contexto();
   if ("erro" in ctx) return falhou(ctx.erro);
 
   return gravarLocal(ctx, {
     alvo: id,
-    depende: dependeDe(await naFila(ctx), id),
+    depende: dependenciasDaParcela(await naFila(ctx), { id, receivable_id }),
     rotulo: "Desfazer a baixa de uma parcela",
     passos: [
       {
@@ -322,7 +378,7 @@ export async function mudarVencimento(
 
   return gravarLocal(ctx, {
     alvo: id,
-    depende: dependeDe(await naFila(ctx), id),
+    depende: dependenciasDaParcela(itens, parcela),
     rotulo: `Mudar o vencimento da parcela ${parcela.number} para ${formatarDia(due_on)}`,
     passos: [
       { tipo: "update", tabela: "installments", id, patch: { due_on } },

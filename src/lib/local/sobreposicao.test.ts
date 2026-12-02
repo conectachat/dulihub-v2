@@ -159,4 +159,132 @@ describe("sobrepor", () => {
     expect(linhas.find((l) => l.id === "b")!.position).toBe(0);
     expect(linhas.find((l) => l.id === "a")!.position).toBe(1);
   });
+
+  describe("cobrança tudo-ou-nada (criar_cobranca, reprogramar_cobranca)", () => {
+    // As funções do banco recebem o plano inteiro; a tela, enquanto o item
+    // espera, tem de mostrar o mesmo que o banco vai gravar. A organização
+    // vem no passo (D3): a função a ignora, mas a linha inventada aqui não
+    // pode sair sem ela.
+    const criar = (extra: Partial<ItemDaFila> = {}) =>
+      item(
+        [
+          {
+            tipo: "rpc",
+            nome: "criar_cobranca",
+            args: {
+              p_cobranca: {
+                id: "c1",
+                person_id: "erick",
+                title: "EB-2 NIW",
+                amount: 31000,
+                currency: "BRL",
+                organization_id: "org-do-erick",
+              },
+              // Fora de ordem de data, e um empate: a função numera pela
+              // data, e o empate fica na ordem da lista.
+              p_parcelas: [
+                { id: "p3", amount: 1000, due_on: "2027-01-10", method: "pix", organization_id: "org-do-erick" },
+                { id: "p1", amount: 15000, due_on: "2026-11-26", method: "pix", organization_id: "org-do-erick" },
+                { id: "p2", amount: 15000, due_on: "2026-11-26", method: "cartao", organization_id: "org-do-erick" },
+              ],
+            },
+          },
+        ],
+        extra,
+      );
+
+    const reprogramar = (amount: number, parcelas: Record<string, unknown>[]) =>
+      item([
+        {
+          tipo: "rpc",
+          nome: "reprogramar_cobranca",
+          args: { p_id: "c1", p_amount: amount, p_parcelas: parcelas, p_ocorrido_em: "2026-11-27T10:00:00Z" },
+        },
+      ]);
+
+    const cobranca = { id: "c1", organization_id: "org-do-erick", title: "EB-2 NIW", amount: 31000 };
+    const paga = {
+      id: "p1", organization_id: "org-do-erick", receivable_id: "c1", number: 1,
+      amount: 15500, due_on: "2026-11-26", method: "pix", paid_on: "2026-11-26", paid_rate: 5.4,
+    };
+    const aberta = {
+      id: "p2", organization_id: "org-do-erick", receivable_id: "c1", number: 2,
+      amount: 15500, due_on: "2026-12-10", method: "pix", paid_on: null, paid_rate: null,
+    };
+    const outra = {
+      id: "x1", organization_id: "org-do-erick", receivable_id: "c9", number: 1,
+      amount: 1, due_on: "2026-01-01", method: "pix", paid_on: null, paid_rate: null,
+    };
+
+    it("criar_cobranca pendente aparece como a cobrança, com a organização, marcada", () => {
+      const [linha] = sobrepor("receivables", [], [criar()]);
+
+      expect(linha).toMatchObject({
+        id: "c1",
+        organization_id: "org-do-erick",
+        person_id: "erick",
+        amount: 31000,
+        pendente: true,
+      });
+    });
+
+    it("criar_cobranca pendente aparece nas parcelas, numeradas pela data e depois pela lista", () => {
+      const linhas = sobrepor("installments", [], [criar()]);
+
+      const porId = Object.fromEntries(linhas.map((l) => [l.id, l]));
+      expect(porId.p1).toMatchObject({ number: 1, receivable_id: "c1", organization_id: "org-do-erick", paid_on: null, pendente: true });
+      expect(porId.p2).toMatchObject({ number: 2, method: "cartao" });
+      expect(porId.p3).toMatchObject({ number: 3, amount: 1000, due_on: "2027-01-10" });
+    });
+
+    it("reprogramar_cobranca pendente mostra o plano novo, e paga continua paga", () => {
+      const itens = [
+        reprogramar(32000, [
+          { id: "p1", amount: 16000, due_on: "2026-11-26", method: "pix", organization_id: "org-do-erick" },
+          { id: "p9", amount: 16000, due_on: "2027-01-10", method: "boleto", organization_id: "org-do-erick" },
+        ]),
+      ];
+
+      const parcelas = sobrepor("installments", [paga, aberta, outra], itens);
+      const porId = Object.fromEntries(parcelas.map((l) => [l.id, l]));
+      expect(porId.p1).toMatchObject({ amount: 16000, paid_on: "2026-11-26", paid_rate: 5.4, pendente: true });
+      // A que saiu some; a nova aparece com a organização do passo.
+      expect(porId.p2).toBeUndefined();
+      expect(porId.p9).toMatchObject({
+        number: 2, receivable_id: "c1", organization_id: "org-do-erick", method: "boleto", paid_on: null,
+      });
+      // Parcela de outra cobrança não é tocada.
+      expect(porId.x1).toEqual(outra);
+
+      const [linha] = sobrepor("receivables", [cobranca], itens);
+      expect(linha).toMatchObject({ amount: 32000, pendente: true });
+    });
+
+    it("duas edições em seguida: vale a segunda", () => {
+      const parcelas = sobrepor("installments", [paga, aberta], [
+        reprogramar(31000, [
+          { id: "p1", amount: 15500, due_on: "2026-11-26", method: "pix" },
+          { id: "p2", amount: 7750, due_on: "2026-12-10", method: "pix" },
+          { id: "p8", amount: 7750, due_on: "2027-01-10", method: "pix", organization_id: "org-do-erick" },
+        ]),
+        reprogramar(31000, [
+          { id: "p1", amount: 15500, due_on: "2026-11-26", method: "pix" },
+          { id: "p2", amount: 15500, due_on: "2026-12-20", method: "cartao" },
+        ]),
+      ]);
+
+      expect(parcelas.map((l) => l.id).sort()).toEqual(["p1", "p2"]);
+      expect(parcelas.find((l) => l.id === "p2")).toMatchObject({
+        amount: 15500, due_on: "2026-12-20", method: "cartao", number: 2,
+      });
+    });
+
+    it("recusada continua mostrando o plano, com o motivo", () => {
+      const motivo = "A parcela 1 já foi paga — desfaça a baixa antes de removê-la.";
+      const linhas = sobrepor("installments", [], [criar({ estado: "conflito", motivo })]);
+
+      expect(linhas).toHaveLength(3);
+      for (const l of linhas) expect(l.conflito).toBe(motivo);
+    });
+  });
 });

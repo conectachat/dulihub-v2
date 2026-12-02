@@ -1,7 +1,8 @@
 import { z } from "zod";
 
-import { parseCotacao, parseMoney, parseWholeNumber } from "@/lib/numbers";
+import { parseCotacao, parseMoney } from "@/lib/numbers";
 import { METODOS } from "@/lib/parcelas";
+import { erroDoPlano, type LinhaDoPlano } from "@/lib/plano-de-parcelas";
 
 /**
  * O que vale como entrada no a receber — puro, e o mesmo dos dois lados.
@@ -18,6 +19,53 @@ const dataISO = z
   .trim()
   .regex(/^\d{4}-\d{2}-\d{2}$/, "Informe a data do primeiro vencimento");
 
+/** A frase do banco (0076/0077) para o que não é um plano de parcelas. */
+const FORMATO = "A cobrança veio num formato inválido.";
+
+const parcelaDoEnvio = z.object({
+  id: z.string().uuid(),
+  amount: z.number().finite(),
+  due_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  method: z.enum(METODOS),
+});
+
+// `parseMoney` lê "333,335" como milhar; com quatro casas não há leitura dupla.
+const comoDigitado = (n: number) => String(n).replace(".", ",").replace(/(,\d{3})$/, "$10");
+
+/**
+ * O campo `parcelas`: o texto JSON de `paraEnvio`, de volta a linhas da
+ * tabela, para `erroDoPlano` conferir com as frases do banco. A organização
+ * que vier é ignorada: quem a põe é a ação, tirada da pessoa.
+ */
+const plano = z.unknown().transform((texto, ctx): LinhaDoPlano[] => {
+  let lido: unknown = null;
+  try {
+    if (typeof texto === "string") lido = JSON.parse(texto);
+  } catch {}
+  const lista = z.array(parcelaDoEnvio).safeParse(lido);
+  if (!lista.success) {
+    ctx.addIssue({ code: "custom", message: FORMATO });
+    return z.NEVER;
+  }
+  return lista.data.map((p) => ({
+    chave: p.id,
+    id: p.id,
+    amount: comoDigitado(p.amount),
+    due_on: p.due_on,
+    method: p.method,
+    paga: false,
+    paidOn: null,
+    temAnexo: false,
+  }));
+});
+
+const valorDaCobranca = (d: { amount: number | null }) => d.amount !== null && d.amount > 0;
+
+const planoFecha = (d: { amount: number | null; parcelas: LinhaDoPlano[] }, ctx: z.RefinementCtx) => {
+  const erro = erroDoPlano(d.amount ?? 0, d.parcelas);
+  if (erro) ctx.addIssue({ code: "custom", message: erro, path: ["parcelas"] });
+};
+
 export const cobrancaSchema = z
   .object({
     person_id: z.string().uuid("Cliente não informado"),
@@ -29,22 +77,9 @@ export const cobrancaSchema = z
     amount: dinheiro,
     list_amount: dinheiro,
     currency: z.enum(["BRL", "USD"]).default("BRL"),
-    quantidade: z
-      .string()
-      .nullish()
-      .transform(parseWholeNumber),
-    primeiro_vencimento: dataISO,
-    entrada: dinheiro,
-    method: z.enum(METODOS).default("pix"),
+    parcelas: plano,
   })
-  .refine((d) => d.amount !== null && d.amount > 0, {
-    message: "Informe o valor da cobrança",
-    path: ["amount"],
-  })
-  .refine((d) => d.quantidade !== null && d.quantidade >= 1 && d.quantidade <= 36, {
-    message: "O número de parcelas vai de 1 a 36",
-    path: ["quantidade"],
-  })
+  .refine(valorDaCobranca, { message: "Informe o valor da cobrança", path: ["amount"] })
   // Desconto é abater. Valor de tabela menor que o cobrado seria acréscimo
   // disfarçado, e o banco recusaria depois — melhor recusar na frente de quem
   // digitou.
@@ -52,15 +87,24 @@ export const cobrancaSchema = z
     message: "O valor de tabela não pode ser menor que o valor cobrado",
     path: ["list_amount"],
   })
-  .transform((d) => ({
-    ...d,
-    amount: d.amount as number,
-    quantidade: d.quantidade as number,
-  }));
+  .superRefine(planoFecha)
+  .transform((d) => ({ ...d, amount: d.amount as number }));
+
+/** Editar parcelas: o total (fixo, ou mudado de propósito) e o plano inteiro. */
+export const parcelasSchema = z
+  .object({
+    id: z.string().uuid("Cobrança não informada"),
+    amount: dinheiro,
+    parcelas: plano,
+  })
+  .refine(valorDaCobranca, { message: "Informe o valor da cobrança", path: ["amount"] })
+  .superRefine(planoFecha)
+  .transform((d) => ({ ...d, amount: d.amount as number }));
 
 export const baixaSchema = z
   .object({
     id: z.string().uuid("Parcela não informada"),
+    receivable_id: z.string().min(1, "Parcela não informada"),
     paid_on: dataISO,
     // Cotação tem regra própria: "5,425" é cinco e quatrocentos e vinte e
     // cinco milésimos, não milhar (G3). Lida abaixo, depois de saber se veio
@@ -85,7 +129,7 @@ export const baixaSchema = z
     message: "Cotação fora do normal — confira (ex.: 5,42)",
     path: ["paid_rate"],
   })
-  .transform((d) => ({ id: d.id, paid_on: d.paid_on, paid_rate: d.paid_rate, moeda: d.moeda }));
+  .transform(({ id, receivable_id, paid_on, paid_rate, moeda }) => ({ id, receivable_id, paid_on, paid_rate, moeda }));
 
 /**
  * Mudar o vencimento de uma parcela em aberto (24/nov): o cliente combinou

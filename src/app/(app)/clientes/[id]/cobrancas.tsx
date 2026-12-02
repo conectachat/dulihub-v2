@@ -33,7 +33,9 @@ import {
   mudarVencimento,
   renomearCobranca,
 } from "@/features/financeiro/escritas-locais";
-import { METODOS, ROTULO_DO_METODO } from "@/lib/parcelas";
+import { parseMoney } from "@/lib/numbers";
+import { METODOS, ROTULO_DO_METODO, type Metodo } from "@/lib/parcelas";
+import { paraEnvio, planoGerado } from "@/lib/plano-de-parcelas";
 import { situacaoDaParcela, totaisPorMoeda } from "@/features/financeiro/regras";
 import { falhou, type ActionState } from "@/lib/action-state";
 import { abrirEmNovaAba, baixar } from "@/lib/abrir";
@@ -138,6 +140,7 @@ function Baixa({
       pendente="Gravando..."
     >
       <input type="hidden" name="id" value={parcela.id} />
+      <input type="hidden" name="receivable_id" value={parcela.receivable_id} />
       <input type="hidden" name="moeda" value={moeda} />
 
       <div className="space-y-1">
@@ -262,10 +265,26 @@ function Cabecalho({ cobranca }: { cobranca: Cobranca }) {
   );
 }
 
+/**
+ * O plano sai dos campos de cima, dividido igual pelo `planoGerado` — o mesmo
+ * que vai preencher a tabela de parcelas editável.
+ */
+function criarComPlanoGerado(anterior: ActionState, dados: FormData) {
+  const total = parseMoney(dados.get("amount") as string | null);
+  const vencimento = dados.get("primeiro_vencimento");
+  const linhas =
+    total && total > 0 && typeof vencimento === "string" && vencimento
+      ? planoGerado(total, Number(dados.get("quantidade")), vencimento, dados.get("method") as Metodo)
+      : [];
+  // A organização quem põe é a ação, tirada da pessoa.
+  dados.set("parcelas", JSON.stringify(paraEnvio(linhas, "")));
+  return criarCobranca(anterior, dados);
+}
+
 function NovaCobranca({ personId }: { personId: string }) {
   return (
     <FormDialog
-      acao={criarCobranca}
+      acao={criarComPlanoGerado}
       titulo="Nova cobrança"
       descricao="O valor combinado com o cliente e em quantas vezes ele paga. As parcelas são geradas na hora."
       gatilho={
@@ -349,27 +368,15 @@ function NovaCobranca({ personId }: { personId: string }) {
         </div>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="space-y-1">
-          <Label htmlFor="cobranca-entrada">Entrada (opcional)</Label>
-          <Input
-            id="cobranca-entrada"
-            name="entrada"
-            inputMode="decimal"
-            placeholder="Valor da primeira parcela"
-            className="rounded-xl"
-          />
-        </div>
-        <div className="space-y-1">
-          <Label htmlFor="cobranca-metodo">Forma de pagamento</Label>
-          <NativeSelect id="cobranca-metodo" name="method" defaultValue="pix">
-            {METODOS.map((m) => (
-              <option key={m} value={m}>
-                {ROTULO_DO_METODO[m]}
-              </option>
-            ))}
-          </NativeSelect>
-        </div>
+      <div className="space-y-1">
+        <Label htmlFor="cobranca-metodo">Forma de pagamento</Label>
+        <NativeSelect id="cobranca-metodo" name="method" defaultValue="pix">
+          {METODOS.map((m) => (
+            <option key={m} value={m}>
+              {ROTULO_DO_METODO[m]}
+            </option>
+          ))}
+        </NativeSelect>
       </div>
     </FormDialog>
   );
@@ -652,7 +659,7 @@ export function Cobrancas({ personId }: { personId: string }) {
                       {p.paid_on ? (
                         <ConfirmAction
                           action={desfazerBaixa}
-                          hidden={{ id: p.id }}
+                          hidden={{ id: p.id, receivable_id: p.receivable_id }}
                           title={`Desfazer a baixa da parcela ${p.number}?`}
                           consequence="Ela volta a aparecer em aberto, e sai do recebido do mês."
                           confirmLabel="Desfazer a baixa"

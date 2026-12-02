@@ -31,11 +31,27 @@ export type LinhaLocal = Linha & Pendencia;
  * Uma RPC não diz à tela o que mudou — ela roda no servidor. Enquanto o item
  * está na fila, quem tem de saber é este arquivo. A lista é curta de
  * propósito: só entra aqui a RPC que existe **porque** a operação não cabe em
- * um update só (as duas atuais são reordenar e trocar o padrão, ambas
- * atômicas por necessidade).
+ * um update só (reordenar, trocar o padrão, e criar e reprogramar a cobrança
+ * com o plano inteiro — todas atômicas por necessidade).
  */
 const REORDENAR = "reordenar_irmaos";
 const PADRAO = "set_default_stage_status";
+const CRIAR_COBRANCA = "criar_cobranca";
+const REPROGRAMAR = "reprogramar_cobranca";
+
+type ParcelaDoPlano = Linha & { id: string; due_on: string };
+
+/**
+ * As parcelas do plano com o número que a função dará: pela data, e o empate
+ * na ordem da lista. `organization_id` vem no passo (D3) — a função o ignora,
+ * mas a linha inventada aqui não pode sair sem ele.
+ */
+function numeradas(plano: ParcelaDoPlano[], receivableId: unknown): ParcelaDoPlano[] {
+  return plano
+    .map((p, ordem) => ({ p, ordem }))
+    .sort((a, b) => a.p.due_on.localeCompare(b.p.due_on) || a.ordem - b.ordem)
+    .map(({ p }, i) => ({ ...p, receivable_id: receivableId, number: i + 1 }));
+}
 
 export function sobrepor(
   tabela: string,
@@ -74,6 +90,38 @@ export function sobrepor(
             const vira = id === escolhido;
             if (linha.is_default === vira) continue;
             porId.set(id, { ...linha, is_default: vira, ...(vira ? marca : {}) });
+          }
+        }
+
+        if (passo.nome === CRIAR_COBRANCA) {
+          const cobranca = passo.args.p_cobranca as Linha;
+          if (tabela === "receivables") porId.set(String(cobranca.id), { ...cobranca, ...marca });
+          if (tabela === "installments") {
+            for (const p of numeradas(passo.args.p_parcelas as ParcelaDoPlano[], cobranca.id)) {
+              porId.set(p.id, { ...p, paid_on: null, paid_rate: null, ...marca });
+            }
+          }
+        }
+
+        if (passo.nome === REPROGRAMAR) {
+          const cobrancaId = passo.args.p_id;
+          if (tabela === "receivables") {
+            const linha = porId.get(String(cobrancaId));
+            if (linha) porId.set(String(cobrancaId), { ...linha, amount: passo.args.p_amount, ...marca });
+          }
+          if (tabela === "installments") {
+            // O plano é completo: a parcela da cobrança que não está nele sai.
+            const havia = new Map<string, LinhaLocal>();
+            for (const [id, linha] of porId) {
+              if (linha.receivable_id !== cobrancaId) continue;
+              havia.set(id, linha);
+              porId.delete(id);
+            }
+            for (const p of numeradas(passo.args.p_parcelas as ParcelaDoPlano[], cobrancaId)) {
+              // Paga continua paga: `paid_on`/`paid_rate` vêm do que já havia.
+              const anterior = havia.get(p.id) ?? { paid_on: null, paid_rate: null };
+              porId.set(p.id, { ...anterior, ...p, ...marca });
+            }
           }
         }
 

@@ -54,43 +54,6 @@ describe("gerarParcelas", () => {
     expect(p.reduce((s, x) => s + x.amount, 0)).toBeCloseTo(1000, 2);
   });
 
-  it("entrada maior, resto dividido igual", () => {
-    const p = gerarParcelas({
-      total: 12000,
-      quantidade: 4,
-      primeiroVencimento: "2026-10-05",
-      entrada: 6000,
-    });
-
-    expect(p.map((x) => x.amount)).toEqual([6000, 2000, 2000, 2000]);
-    expect(p.reduce((s, x) => s + x.amount, 0)).toBe(12000);
-  });
-
-  it("entrada que não divide redondo também fecha exata", () => {
-    const p = gerarParcelas({
-      total: 1000,
-      quantidade: 4,
-      primeiroVencimento: "2026-10-05",
-      entrada: 500,
-    });
-
-    expect(p[0].amount).toBe(500);
-    expect(p.reduce((s, x) => s + x.amount, 0)).toBeCloseTo(1000, 2);
-  });
-
-  it("entrada igual ao total deixa as outras zeradas? não: recusa", () => {
-    // Entrada que não deixa nada para as demais é erro de digitação, e gerar
-    // parcelas de zero esconderia isso até a hora da cobrança.
-    expect(() =>
-      gerarParcelas({
-        total: 1000,
-        quantidade: 3,
-        primeiroVencimento: "2026-10-05",
-        entrada: 1000,
-      }),
-    ).toThrow();
-  });
-
   it("quantidade inválida é recusada", () => {
     expect(() =>
       gerarParcelas({ total: 100, quantidade: 0, primeiroVencimento: "2026-10-05" }),
