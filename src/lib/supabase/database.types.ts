@@ -1974,39 +1974,42 @@ export type Database = {
           before: Json | null
           changed_at: string
           changed_by: string | null
-          changed_by_name: string
+          changed_by_email: string
           id: string
           installment_id: string | null
           operation: string
           organization_id: string
           person_id: string | null
           receivable_id: string
+          seq: number
         }
         Insert: {
           after?: Json | null
           before?: Json | null
           changed_at?: string
           changed_by?: string | null
-          changed_by_name: string
+          changed_by_email: string
           id?: string
           installment_id?: string | null
           operation: string
           organization_id: string
           person_id?: string | null
           receivable_id: string
+          seq?: never
         }
         Update: {
           after?: Json | null
           before?: Json | null
           changed_at?: string
           changed_by?: string | null
-          changed_by_name?: string
+          changed_by_email?: string
           id?: string
           installment_id?: string | null
           operation?: string
           organization_id?: string
           person_id?: string | null
           receivable_id?: string
+          seq?: never
         }
         Relationships: []
       }
