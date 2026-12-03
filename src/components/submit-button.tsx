@@ -23,6 +23,7 @@ export function SubmitButton({
   size,
   className,
   enviando,
+  desabilitado = false,
 }: {
   children: React.ReactNode;
   /** O que aparece enquanto grava. */
@@ -43,12 +44,14 @@ export function SubmitButton({
    * `useFormStatus` não vê o envio, e quem sabe é o `useActionState`.
    */
   enviando?: boolean;
+  /** Travado por quem usa — o formulário ainda não vale (a soma das parcelas aberta). */
+  desabilitado?: boolean;
 }) {
   const status = useFormStatus();
   const pending = enviando ?? status.pending;
 
   return (
-    <Button type="submit" size={size} disabled={pending} className={className}>
+    <Button type="submit" size={size} disabled={pending || desabilitado} className={className}>
       {icone ? <span className="mr-1 inline-flex" aria-hidden>{icone}</span> : null}
       {pending ? pendente : children}
     </Button>

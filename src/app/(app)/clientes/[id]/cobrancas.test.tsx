@@ -2,6 +2,9 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Cobranca } from "@/features/financeiro/consultas-locais";
+import { criarCobranca } from "@/features/financeiro/escritas-locais";
+import { gravou } from "@/lib/action-state";
+import { parseMoney } from "@/lib/numbers";
 import { formatarMoeda } from "@/lib/totals";
 
 /**
@@ -276,5 +279,101 @@ describe("aba Financeiro do cliente", () => {
     await act(async () => {});
 
     expect(screen.getByText("Remova os anexos antes de excluir.")).toBeTruthy();
+  });
+});
+
+/**
+ * Nova cobrança com a tabela das parcelas (spec §1, critérios 1 a 3): os
+ * campos de cima geram a tabela até alguém mexer nela; depois, só "Dividir
+ * igual de novo" refaz, avisando o que se perde.
+ */
+describe("Nova cobrança", () => {
+  async function abrir() {
+    online(false);
+    render(<Cobrancas personId="p1" />);
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("button", { name: "Nova cobrança" }));
+  }
+  const mudar = (rotulo: string, value: string) =>
+    fireEvent.change(screen.getByLabelText(rotulo), { target: { value } });
+  const valores = () =>
+    screen
+      .getAllByLabelText(/^Valor da parcela \d+$/)
+      .map((campo) => parseMoney((campo as HTMLInputElement).value));
+  // Espaço duro do `Intl` vira comum, como o `getByText` faz com a tela.
+  const faltam = (v: number) => `Faltam ${formatarMoeda(v, "BRL").replace(/\s/g, " ")}`;
+  const criar = () => screen.getByRole("button", { name: "Criar cobrança" }) as HTMLButtonElement;
+
+  it("31000 em 2x preenche 15.500 e 15.500; mudar Parcelas refaz enquanto nada foi mexido", async () => {
+    await abrir();
+    mudar("Valor cobrado", "31000");
+    mudar("Parcelas", "2");
+    expect(valores()).toEqual([15500, 15500]);
+
+    mudar("Parcelas", "3");
+    expect(valores()).toEqual([10333.34, 10333.33, 10333.33]);
+  });
+
+  it("depois de mexer, Parcelas não refaz; Dividir igual de novo avisa e refaz", async () => {
+    await abrir();
+    mudar("Valor cobrado", "31000");
+    mudar("Parcelas", "2");
+    mudar("Valor da parcela 1", "16000");
+
+    mudar("Parcelas", "3");
+    expect(valores()).toEqual([16000, 15500]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Dividir igual de novo" }));
+    expect(screen.getByText("As mudanças nas parcelas se perdem.")).toBeTruthy();
+    expect(valores()).toEqual([16000, 15500]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Dividir mesmo assim" }));
+    expect(valores()).toEqual([10333.34, 10333.33, 10333.33]);
+  });
+
+  it("com a soma aberta, Criar cobrança fica desabilitado (critério 2)", async () => {
+    await abrir();
+    mudar("Valor cobrado", "31000");
+    mudar("Parcelas", "2");
+    expect(criar().disabled).toBe(false);
+
+    mudar("Valor da parcela 2", "15000");
+    expect(screen.getByText(faltam(500))).toBeTruthy();
+    expect(criar().disabled).toBe(true);
+  });
+
+  it("sem nenhuma parcela: Faltam ‹total› e Criar cobrança desabilitado (Foco 5)", async () => {
+    await abrir();
+    mudar("Valor cobrado", "31000");
+    fireEvent.click(screen.getByRole("button", { name: "Remover a parcela 1" }));
+
+    expect(screen.getByText(faltam(31000))).toBeTruthy();
+    expect(criar().disabled).toBe(true);
+  });
+
+  it("o campo Entrada não existe mais", async () => {
+    await abrir();
+    expect(screen.queryByLabelText(/Entrada/)).toBeNull();
+  });
+
+  it("16.000 Pix + 15.000 Cartão vão para a ação como o plano da tabela (critério 1)", async () => {
+    vi.mocked(criarCobranca).mockResolvedValue(gravou());
+    await abrir();
+    mudar("O que está sendo cobrado", "EB-2 NIW");
+    mudar("Valor cobrado", "31000");
+    mudar("Parcelas", "2");
+    mudar("Valor da parcela 1", "16.000");
+    fireEvent.click(screen.getByRole("button", { name: "Ajustar na última parcela" }));
+    mudar("Forma da parcela 2", "cartao");
+
+    fireEvent.click(criar());
+    await vi.waitFor(() => expect(criarCobranca).toHaveBeenCalledTimes(1));
+
+    const dados = vi.mocked(criarCobranca).mock.calls[0][1];
+    const parcelas = JSON.parse(dados.get("parcelas") as string);
+    expect(parcelas.map((p: { amount: number; method: string }) => [p.amount, p.method])).toEqual([
+      [16000, "pix"],
+      [15000, "cartao"],
+    ]);
   });
 });

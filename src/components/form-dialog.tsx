@@ -78,6 +78,7 @@ export function FormDialog<E extends ActionState = ActionState>({
   abertoDeInicio = false,
   aviso,
   aoAbrir,
+  podeSalvar = true,
   children,
 }: {
   acao: Acao<E>;
@@ -101,6 +102,11 @@ export function FormDialog<E extends ActionState = ActionState>({
    * escolhido num aviso) voltar ao começo junto com ele.
    */
   aoAbrir?: () => void;
+  /**
+   * Falso, o botão de salvar fica desabilitado — para o que o filho sabe e o
+   * schema da ação confere de novo (a soma das parcelas aberta, D4).
+   */
+  podeSalvar?: boolean;
   /** Os campos. */
   children: React.ReactNode;
 }) {
@@ -135,6 +141,7 @@ export function FormDialog<E extends ActionState = ActionState>({
           salvar={salvar}
           pendente={pendente}
           rotuloDeFechar={rotuloDeFechar}
+          podeSalvar={podeSalvar}
         >
           {children}
         </CorpoDoFormulario>
@@ -150,6 +157,7 @@ function CorpoDoFormulario<E extends ActionState>({
   salvar,
   pendente,
   rotuloDeFechar,
+  podeSalvar,
   children,
 }: {
   acao: Acao<E>;
@@ -158,6 +166,7 @@ function CorpoDoFormulario<E extends ActionState>({
   salvar: string;
   pendente: string;
   rotuloDeFechar: string;
+  podeSalvar: boolean;
   children: React.ReactNode;
 }) {
   // Estado, não `ref`: o aviso é desenhado com `reenviarCom`, e ler `ref`
@@ -219,7 +228,7 @@ function CorpoDoFormulario<E extends ActionState>({
         <Button type="button" variant="outline" onClick={fechar}>
           {rotuloDeFechar}
         </Button>
-        <SubmitButton pendente={pendente} enviando={enviando}>
+        <SubmitButton pendente={pendente} enviando={enviando} desabilitado={!podeSalvar}>
           {salvar}
         </SubmitButton>
       </DialogFooter>

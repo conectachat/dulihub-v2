@@ -72,6 +72,22 @@ describe("FormDialog", () => {
     await vi.waitFor(() => expect(acao).toHaveBeenCalledTimes(1));
     expect(acao.mock.calls[0][1].get("nome")).toBe("Gisele");
   });
+
+  it("podeSalvar falso desabilita o botão de salvar (D4)", () => {
+    render(
+      <FormDialog
+        acao={vi.fn(async () => gravou())}
+        gatilho={<button type="button">Nova cobrança</button>}
+        titulo="Nova cobrança"
+        podeSalvar={false}
+      >
+        <input aria-label="Nome" name="nome" />
+      </FormDialog>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Nova cobrança" }));
+
+    expect(screen.getByRole("button", { name: "Salvar" })).toBeDisabled();
+  });
 });
 
 /**
