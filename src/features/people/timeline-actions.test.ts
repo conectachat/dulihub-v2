@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { contextoAtual } from "@/lib/organizacao";
 
+import { TIPOS_DO_SISTEMA } from "./montagem";
+
 import { deleteEntry } from "./timeline-actions";
 
 /**
@@ -52,7 +54,11 @@ describe("deleteEntry", () => {
       "not",
       "type",
       "in",
-      "(stage_change,registration_submitted,virou_cliente,forma_de_pagamento,vencimento_alterado,contrato)",
+      "(stage_change,registration_submitted,virou_cliente,forma_de_pagamento,vencimento_alterado,contrato,parcelas_alteradas)",
     ]);
+  });
+
+  it("parcelas_alteradas (reprogramar_cobranca, 0077) é do sistema e não se apaga", () => {
+    expect(TIPOS_DO_SISTEMA).toContain("parcelas_alteradas");
   });
 });

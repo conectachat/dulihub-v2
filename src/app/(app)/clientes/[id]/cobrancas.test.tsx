@@ -36,6 +36,11 @@ vi.mock("@/features/financeiro/anexos", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/financeiro/anexos")>()),
   anexosDasParcelas: async () => ({ anexos: anexosNoBanco, error: null }),
 }));
+const alteracoesDaCobranca = vi.fn();
+vi.mock("@/features/financeiro/alteracoes", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/financeiro/alteracoes")>()),
+  alteracoesDaCobranca: (...a: unknown[]) => alteracoesDaCobranca(...a),
+}));
 vi.mock("@/features/financeiro/consultas-locais", () => ({ cobrancasDoContato: vi.fn() }));
 vi.mock("@/features/financeiro/escritas-locais", () => ({
   criarCobranca: vi.fn(),
@@ -89,6 +94,7 @@ function online(valor: boolean) {
 beforeEach(() => {
   vi.useFakeTimers();
   sincronizarAgora.mockReset();
+  alteracoesDaCobranca.mockReset();
   sincronizarAgora.mockResolvedValue();
   anexosNoBanco = [];
   cobrancas = [cobranca("a", "BRL", [[1000, "2000-01-10", null]])];
@@ -530,5 +536,51 @@ describe("Editar parcelas", () => {
 
     expect(janela().getByText("O valor de tabela não pode ser menor que o valor cobrado")).toBeTruthy();
     expect(salvar().disabled).toBe(true);
+  });
+});
+
+describe("Alterações", () => {
+  const abrir = async () => {
+    render(<Cobrancas personId="p1" />);
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("button", { name: "Alterações de Cobrança a" }));
+    await act(async () => {});
+  };
+  const janela = () => within(screen.getByRole("dialog"));
+
+  it("sem rede, avisa que precisam de internet e não consulta", async () => {
+    online(false);
+
+    await abrir();
+
+    expect(janela().getByText("Alterações precisam de internet.")).toBeTruthy();
+    expect(alteracoesDaCobranca).not.toHaveBeenCalled();
+  });
+
+  it("com rede, lista data e hora, quem e o que mudou, com o número da parcela do aparelho", async () => {
+    alteracoesDaCobranca.mockResolvedValue({
+      alteracoes: [
+        {
+          id: "r2",
+          receivable_id: "a",
+          installment_id: "a-0",
+          operation: "update",
+          before: { paid_on: null },
+          after: { paid_on: "2026-11-26" },
+          changed_by: "u1",
+          changed_by_email: "renato@duli.com",
+          changed_at: "2026-11-26T15:00:00Z",
+          seq: 2,
+          quem: "Renato",
+        },
+      ],
+      error: null,
+    });
+
+    await abrir();
+
+    expect(alteracoesDaCobranca).toHaveBeenCalledWith(expect.anything(), "a");
+    expect(janela().getByText("Renato deu baixa na parcela 1 em 26/11/2026")).toBeTruthy();
+    expect(janela().getByText("26/11/2026, 12:00")).toBeTruthy();
   });
 });

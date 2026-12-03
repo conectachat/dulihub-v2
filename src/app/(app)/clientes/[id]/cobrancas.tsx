@@ -58,6 +58,8 @@ import { useUsuarioLocal } from "@/lib/local/usuario";
 import { emCentavos, formatarMoeda } from "@/lib/totals";
 import { cn } from "@/lib/utils";
 
+import { AlteracoesDaCobranca } from "./alteracoes-da-cobranca";
+
 /**
  * O que o cliente deve, dentro da ficha dele.
  *
@@ -834,6 +836,7 @@ export function Cobrancas({ personId }: { personId: string }) {
                   cobranca={c}
                   temAnexo={(parcela) => online && anexosDa(parcela).length > 0}
                 />
+                <AlteracoesDaCobranca cobranca={c} online={online} />
                 <ConfirmAction
                   action={excluirCobranca}
                   hidden={{ id: c.id, person_id: personId }}

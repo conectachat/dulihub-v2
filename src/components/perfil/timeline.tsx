@@ -9,6 +9,7 @@ import {
   ClipboardCheck,
   FileSignature,
   History,
+  ListOrdered,
   Mail,
   MessageSquare,
   Phone,
@@ -51,6 +52,7 @@ const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   forma_de_pagamento: Wallet,
   contrato: FileSignature,
   vencimento_alterado: CalendarClock,
+  parcelas_alteradas: ListOrdered,
 };
 
 const LABELS: Record<string, string> = {
@@ -70,6 +72,8 @@ const LABELS: Record<string, string> = {
   contrato: "Contrato",
   // Gravado pelo Mudar vencimento da parcela (24/nov).
   vencimento_alterado: "Vencimento",
+  // Gravado pelo Editar parcelas da cobrança (0077).
+  parcelas_alteradas: "Parcelas",
 };
 
 /**

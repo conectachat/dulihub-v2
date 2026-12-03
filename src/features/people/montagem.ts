@@ -45,7 +45,7 @@ export type AtividadeLida = {
  * se editam nem se apagam, nem pela API (`deleteEntry`). `virou_cliente` vem
  * do banco (0045) e do Ganho; `forma_de_pagamento`, da confirmação e do
  * Refazer da forma (0058); `vencimento_alterado`, do Mudar vencimento da
- * parcela (24/nov).
+ * parcela (24/nov); `parcelas_alteradas`, do Editar parcelas (0077).
  */
 export const TIPOS_DO_SISTEMA = [
   "stage_change",
@@ -54,6 +54,7 @@ export const TIPOS_DO_SISTEMA = [
   "forma_de_pagamento",
   "vencimento_alterado",
   "contrato",
+  "parcelas_alteradas",
 ];
 
 const SYSTEM_TYPES = new Set(TIPOS_DO_SISTEMA);

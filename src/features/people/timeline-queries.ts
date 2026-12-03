@@ -19,6 +19,8 @@ export const ACTIVITY_LABELS: Record<string, string> = {
   forma_de_pagamento: "Forma de pagamento",
   // Gravado pelo Mudar vencimento da parcela (24/nov).
   vencimento_alterado: "Vencimento",
+  // Gravado pelo Editar parcelas da cobrança (0077).
+  parcelas_alteradas: "Parcelas",
 };
 
 /**
