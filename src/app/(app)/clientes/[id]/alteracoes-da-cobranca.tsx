@@ -15,7 +15,6 @@ import {
 import {
   alteracoesDaCobranca,
   fraseDaAlteracao,
-  numerosNaHora,
   type Alteracao,
 } from "@/features/financeiro/alteracoes";
 import type { Cobranca } from "@/features/financeiro/consultas-locais";
@@ -51,10 +50,6 @@ export function AlteracoesDaCobranca({
   }, [aberto, online, cobranca.id]);
 
   const moeda = cobranca.currency as "BRL" | "USD";
-  const numeros = numerosNaHora(
-    lido?.alteracoes ?? [],
-    new Map(cobranca.parcelas.map((p) => [p.id, p.number])),
-  );
 
   return (
     <Dialog
@@ -94,7 +89,7 @@ export function AlteracoesDaCobranca({
             {lido.alteracoes.map((a) => (
               <li key={a.id} className="space-y-0.5 py-2">
                 <p className="text-xs text-muted-foreground">{formatarDataHora(a.changed_at)}</p>
-                <p className="text-sm">{fraseDaAlteracao(a, moeda, a.quem, numeros.get(a.id))}</p>
+                <p className="text-sm">{fraseDaAlteracao(a, moeda, a.quem, a.numero)}</p>
               </li>
             ))}
           </ul>

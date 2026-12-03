@@ -237,7 +237,11 @@ describe("alteracoesDaCobranca", () => {
     };
     const supabase = {
       from: vi.fn((tabela: string) =>
-        tabela === "profiles" ? { select: () => ({ in: perfis }) } : consulta,
+        tabela === "profiles"
+          ? { select: () => ({ in: perfis }) }
+          : tabela === "installments"
+            ? { select: () => ({ eq: async () => ({ data: [], error: null }) }) }
+            : consulta,
       ),
     };
 
@@ -251,5 +255,65 @@ describe("alteracoesDaCobranca", () => {
     expect(perfis).toHaveBeenCalledTimes(1);
     expect(perfis).toHaveBeenCalledWith("id", ["u1", "u2"]);
     expect(r.alteracoes.map((a) => a.quem)).toEqual(["Renato", "ana@duli.com", "Renato", "Sistema"]);
+  });
+});
+
+describe("alteracoesDaCobranca: o número da parcela", () => {
+  function banco(linhas: Tables<"receivable_changes">[], parcelas: { id: string; number: number }[]) {
+    const consulta = {
+      select: () => consulta,
+      eq: () => consulta,
+      order: (campo: string) =>
+        campo === "seq" ? Promise.resolve({ data: linhas, error: null }) : consulta,
+    };
+    const eqParcelas = vi.fn(async () => ({ data: parcelas, error: null }));
+    return {
+      eqParcelas,
+      supabase: {
+        from: (tabela: string) =>
+          tabela === "installments"
+            ? { select: () => ({ eq: eqParcelas }) }
+            : tabela === "profiles"
+              ? { select: () => ({ in: async () => ({ data: [], error: null }) }) }
+              : consulta,
+      },
+    };
+  }
+
+  it("parte dos números do servidor, não do espelho: a renumeração na fila não muda a baixa antiga", async () => {
+    // No servidor, i1 ainda é a parcela 1; no aparelho, uma edição na fila (ou
+    // em conflito) a renumerou para 2. O registro não tem essa renumeração.
+    const baixa = linha({ installment_id: "i1", before: { paid_on: null }, after: { paid_on: "2026-11-26" } });
+    const b = banco([baixa], [{ id: "i1", number: 1 }]);
+
+    const r = await alteracoesDaCobranca(b.supabase as never, "c1");
+
+    expect(b.eqParcelas).toHaveBeenCalledWith("receivable_id", "c1");
+    expect(r.alteracoes[0]?.numero).toBe(1);
+    const a = r.alteracoes[0]!;
+    expect(fraseDaAlteracao(a, "BRL", a.quem, a.numero)).toBe(
+      "renato@duli.com deu baixa na parcela 1 em 26/11/2026",
+    );
+  });
+
+  it("renumeração de outro aparelho que já subiu: as linhas mais novas saem com o número novo", async () => {
+    const novo = linha({ installment_id: "i1", before: { due_on: "2026-12-26" }, after: { due_on: "2027-01-10" } });
+    const renum = linha({ installment_id: "i1", before: { number: 1 }, after: { number: 2 } });
+    const velho = linha({ installment_id: "i1", before: { paid_on: null }, after: { paid_on: "2026-11-26" } });
+    const b = banco([novo, renum, velho], [{ id: "i1", number: 2 }]);
+
+    const r = await alteracoesDaCobranca(b.supabase as never, "c1");
+
+    expect(r.alteracoes.map((a) => a.numero)).toEqual([2, 2, 1]);
+  });
+
+  it("falha ao ler as parcelas: erro, em vez de número errado", async () => {
+    const b = banco([linha({ installment_id: "i1" })], []);
+    b.eqParcelas.mockResolvedValueOnce({ data: null, error: { message: "falhou" } } as never);
+
+    const r = await alteracoesDaCobranca(b.supabase as never, "c1");
+
+    expect(r.alteracoes).toEqual([]);
+    expect(r.error).toBeTruthy();
   });
 });

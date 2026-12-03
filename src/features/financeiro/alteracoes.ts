@@ -19,7 +19,8 @@ import { formatarMoeda } from "@/lib/totals";
 
 type Banco = SupabaseClient<Database>;
 
-export type Alteracao = Tables<"receivable_changes"> & { quem: string };
+/** `numero`: o da parcela na hora da linha (`numerosNaHora`); nulo na da cobrança. */
+export type Alteracao = Tables<"receivable_changes"> & { quem: string; numero?: number };
 
 type Campos = Record<string, Json | undefined>;
 
@@ -34,19 +35,29 @@ export function quemFez(linha: Tables<"receivable_changes">, nomes: Map<string, 
   return (linha.changed_by && nomes.get(linha.changed_by)) || linha.changed_by_email;
 }
 
-/** As alterações de uma cobrança, da mais nova para a mais antiga. */
+/**
+ * As alterações de uma cobrança, da mais nova para a mais antiga, com quem
+ * fez e o número da parcela na hora. Os números atuais vêm do **servidor**,
+ * como o registro: o espelho tem a edição ainda na fila (ou recusada, em
+ * conflito) e pode não ter a renumeração de outro aparelho, e qualquer
+ * diferença erraria o número de toda linha mais antiga, calada.
+ */
 export async function alteracoesDaCobranca(
   supabase: Banco,
   receivableId: string,
 ): Promise<{ alteracoes: Alteracao[]; error: string | null }> {
-  const { data, error } = await supabase
-    .from("receivable_changes")
-    .select("*")
-    .eq("receivable_id", receivableId)
-    // `changed_at` se repete na mesma transação; `seq` desempata (0075).
-    .order("changed_at", { ascending: false })
-    .order("seq", { ascending: false });
+  const [{ data, error }, parcelas] = await Promise.all([
+    supabase
+      .from("receivable_changes")
+      .select("*")
+      .eq("receivable_id", receivableId)
+      // `changed_at` se repete na mesma transação; `seq` desempata (0075).
+      .order("changed_at", { ascending: false })
+      .order("seq", { ascending: false }),
+    supabase.from("installments").select("id, number").eq("receivable_id", receivableId),
+  ]);
   if (error) return { alteracoes: [], error: traduzirErro(error) };
+  if (parcelas.error) return { alteracoes: [], error: traduzirErro(parcelas.error) };
 
   const linhas = data ?? [];
   const ids = [...new Set(linhas.flatMap((l) => (l.changed_by ? [l.changed_by] : [])))];
@@ -61,13 +72,20 @@ export async function alteracoesDaCobranca(
     }
   }
 
-  return { alteracoes: linhas.map((l) => ({ ...l, quem: quemFez(l, nomes) })), error: null };
+  const numeros = numerosNaHora(
+    linhas,
+    new Map((parcelas.data ?? []).map((p) => [p.id, p.number])),
+  );
+  return {
+    alteracoes: linhas.map((l) => ({ ...l, quem: quemFez(l, nomes), numero: numeros.get(l.id) })),
+    error: null,
+  };
 }
 
 /**
  * O número de cada parcela **na hora** de cada linha. O `update` grava só as
  * colunas que mudaram, então a baixa não traz o número. Volta do número atual
- * (o do aparelho), da mais nova para a mais antiga, desfazendo cada
+ * (o do servidor), da mais nova para a mais antiga, desfazendo cada
  * renumeração; a parcela que saiu traz o dela no `before`.
  */
 export function numerosNaHora(

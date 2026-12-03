@@ -557,7 +557,7 @@ describe("Alterações", () => {
     expect(alteracoesDaCobranca).not.toHaveBeenCalled();
   });
 
-  it("com rede, lista data e hora, quem e o que mudou, com o número da parcela do aparelho", async () => {
+  it("com rede, lista data e hora, quem e o que mudou, com o número da parcela que veio do servidor", async () => {
     alteracoesDaCobranca.mockResolvedValue({
       alteracoes: [
         {
@@ -572,6 +572,8 @@ describe("Alterações", () => {
           changed_at: "2026-11-26T15:00:00Z",
           seq: 2,
           quem: "Renato",
+          // No aparelho, a-0 é a parcela 1; vale o que veio com o registro.
+          numero: 3,
         },
       ],
       error: null,
@@ -580,7 +582,7 @@ describe("Alterações", () => {
     await abrir();
 
     expect(alteracoesDaCobranca).toHaveBeenCalledWith(expect.anything(), "a");
-    expect(janela().getByText("Renato deu baixa na parcela 1 em 26/11/2026")).toBeTruthy();
+    expect(janela().getByText("Renato deu baixa na parcela 3 em 26/11/2026")).toBeTruthy();
     expect(janela().getByText("26/11/2026, 12:00")).toBeTruthy();
   });
 });
