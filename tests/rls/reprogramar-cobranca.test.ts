@@ -184,7 +184,7 @@ describe("reprogramar_cobranca", () => {
     expect(await atividades(b.pessoa)).toEqual([]);
   });
 
-  it("parcela em aberto fora da lista sai; id novo entra", async () => {
+  it("parcela em aberto fora da lista sai; id novo entra; a removida vem antes na atividade", async () => {
     const b = await base();
     const entra = nova(15500, "2027-01-10", "boleto");
 
@@ -197,8 +197,10 @@ describe("reprogramar_cobranca", () => {
     ]);
     const { data: nascida } = await staff.from("installments").select("organization_id").eq("id", entra.id).single();
     expect(nascida).toEqual({ organization_id: org });
+    // A removida é a 2 antiga e a nova vira a 2: removida primeiro, senão a
+    // linha do tempo lê "2 incluída; 2 removida" (0078).
     expect((await atividades(b.pessoa)).map((a) => a.description)).toEqual([
-      "Parcelas de EB-2 NIW alteradas: parcela 2 incluída: R$ 15.500,00 Boleto em 10/01/2027; parcela 2 removida.",
+      "Parcelas de EB-2 NIW alteradas: parcela 2 removida; parcela 2 incluída: R$ 15.500,00 Boleto em 10/01/2027.",
     ]);
   });
 
