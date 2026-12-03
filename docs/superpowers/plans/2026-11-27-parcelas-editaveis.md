@@ -14,7 +14,7 @@
 
 | # | Decisão | Por quê |
 |---|---|---|
-| D1 | A spec fala numa "0074" e numa "0075". Aqui viram **três migrations**, uma por tarefa de banco: `0074_registro_de_alteracoes`, `0075_criar_cobranca`, `0076_reprogramar_cobranca`. O fechamento da porta lateral (a "0075" da spec) fica com o próximo número livre, **na entrega seguinte**, fora deste plano | O banco é um só (produção) e cada tarefa aplica a sua para os testes de RLS rodarem; um arquivo por aplicação é a regra do `supabase/migrations/README.md` |
+| D1 | A spec fala numa "0074" e numa "0075". Aqui viram migrations por tarefa de banco; **as reais**: `0074_registro_de_alteracoes`, `0075_registro_quem_fez` (e-mail em vez de nome, `seq`, privilégios do service_role), `0076_criar_cobranca`, `0077_reprogramar_cobranca`, `0078_reprogramar_removidas_antes`. O fechamento da porta lateral (a "0075" da spec) fica com o próximo número livre, **na entrega seguinte**, fora deste plano | O banco é um só (produção) e cada tarefa aplica a sua para os testes de RLS rodarem; um arquivo por aplicação é a regra do `supabase/migrations/README.md` |
 | D2 | **Conferir o número livre antes de criar cada migration** (`ls supabase/migrations`). Em 27/nov há uma `0073_leads_de_teste.sql` de outro trabalho, ainda sem commit; se ela não estiver no `main`, não commitar nada que dependa dela e não mexer nos arquivos dela | Outro trabalho em andamento no mesmo repositório |
 | D3 | O aparelho põe `organization_id` (a organização **da pessoa**, lida do espelho) em `p_cobranca` e em cada objeto de `p_parcelas`. **As funções ignoram essas chaves** e tiram a organização da pessoa (cobrança) ou da cobrança (parcela). Servem só à sobreposição | A `sobrepor` é pura e só vê a tabela que está montando; sem a organização no passo, a linha inventada sairia sem ela (achado 3 da revisão). Ignorada no banco, não abre porta: o I24 continua fechado |
 | D4 | `FormDialog` ganha a prop opcional `podeSalvar?: boolean` (padrão `true`); falsa, o botão de salvar fica desabilitado. A tabela fica no estado do pai do `FormDialog` | A spec pede "Criar cobrança"/"Salvar" desabilitados com a soma aberta; hoje o filho não consegue travar o botão (o `exigeFormaValida` da forma contorna isso). A ação continua conferindo pelo schema, como rede de segurança |
@@ -61,10 +61,10 @@ Critérios 12, 15 e parte do 11 da spec; seção 5 da spec.
 - Test: `tests/rls/registro-de-alteracoes.test.ts`
 
 **Interfaces:**
-- **Produz:** tabela `public.receivable_changes` (`id uuid pk`, `organization_id uuid not null`, `receivable_id uuid not null`, `installment_id uuid null`, `person_id uuid null`, `operation text check in ('insert','update','delete')`, `before jsonb null`, `after jsonb null`, `changed_by uuid null`, `changed_by_name text not null`, `changed_at timestamptz not null default now()`), **sem chave estrangeira nenhuma**; índice em `(receivable_id, changed_at)`. Gatilho `after insert or update or delete` em `receivables` e `installments` → `private.registrar_alteracao_financeira()`. RLS: `select` para membros da organização; nenhuma policy de `insert`/`update`/`delete`; gatilho `before update or delete` na própria tabela que recusa sempre ("O registro de alterações não se altera."). `installments_receivable_id_number_key` refeita como `unique (receivable_id, number) deferrable initially immediate` (nome igual).
+- **Produz:** tabela `public.receivable_changes` (`id uuid pk`, `organization_id uuid not null`, `receivable_id uuid not null`, `installment_id uuid null`, `person_id uuid null`, `operation text check in ('insert','update','delete')`, `before jsonb null`, `after jsonb null`, `changed_by uuid null`, `changed_by_email text not null`, `changed_at timestamptz not null default now()`), **sem chave estrangeira nenhuma**; índice em `(receivable_id, changed_at)`. Gatilho `after insert or update or delete` em `receivables` e `installments` → `private.registrar_alteracao_financeira()`. RLS: `select` para membros da organização; nenhuma policy de `insert`/`update`/`delete`; gatilho `before update or delete` na própria tabela que recusa sempre ("O registro de alterações não se altera."). `installments_receivable_id_number_key` refeita como `unique (receivable_id, number) deferrable initially immediate` (nome igual).
 
 - [ ] **Vermelho**, `tests/rls/registro-de-alteracoes.test.ts` (organização de teste, conta `staff` e `admin` de `tests/rls/clientes.ts`):
-  - criar cobrança com 2 parcelas (por `insert` direto, como hoje) → 3 linhas `insert` em `receivable_changes`, `changed_by` = id da conta, `changed_by_name` = nome dela;
+  - criar cobrança com 2 parcelas (por `insert` direto, como hoje) → 3 linhas `insert` em `receivable_changes`, `changed_by` = id da conta, `changed_by_email` = e-mail de login dela;
   - `update` de `title` → 1 linha `update` com `before = {"title": "A"}`, `after = {"title": "B"}` (sem `updated_at`);
   - `update` de `paid_on` (baixa) → 1 linha; `update` que não muda nada → nenhuma linha;
   - `delete` da cobrança → 1 linha da cobrança e 2 das parcelas, estas com `person_id` nulo e `receivable_id` certo; as 5 continuam lá depois;
@@ -76,7 +76,7 @@ Critérios 12, 15 e parte do 11 da spec; seção 5 da spec.
 - [ ] **Código:** a migration, com o comentário no topo explicando: gatilho para nenhum caminho escapar; sem FK por causa da 0060; `person_id` nulo na cascata; nome copiado; o `unique` adiável para a renumeração da T3. O gatilho:
   - grava só as colunas que mudaram, sem `updated_at`/`created_at`; `update` sem mudança não grava;
   - `person_id` da cobrança direto; da parcela, lido de `receivables` (nulo se já não existe);
-  - `changed_by_name`: `profiles.full_name` de `auth.uid()`; sem `auth.uid()`, "Sistema".
+  - `changed_by_email`: o e-mail de `auth.users` de `auth.uid()` (o gatilho lê `auth.users`); sem `auth.uid()`, "Sistema". A tela mostra o nome atual do perfil de `changed_by`, senão o e-mail guardado, senão "Sistema".
 - [ ] Aplicar pelo conector; regenerar os tipos.
 - [ ] Teste verde; `bun run test:rls` inteiro verde (o gatilho não pode quebrar suíte nenhuma).
 - [ ] Commit: `feat(financeiro): registro de quem alterou cobrança e parcela (0074)`.
@@ -256,7 +256,7 @@ Critério 12 da spec (tela); seção 5 da spec; achado 10 da revisão.
   - `alteracoesDaCobranca(supabase: SupabaseClient<Database>, receivableId: string): Promise<{ alteracoes: Tables<"receivable_changes">[]; error: string | null }>` — ordem do mais novo para o mais antigo.
   - `fraseDaAlteracao(linha: Tables<"receivable_changes">, moeda: "BRL" | "USD"): string` — por exemplo "Renato deu baixa na parcela 1 em 26/11/2026"; "Renato mudou a parcela 2 de R$ 15.500,00 Pix para R$ 15.000,00 Cartão"; "Renato criou a cobrança"; "Renato excluiu a cobrança"; "Renato desfez a baixa da parcela 1"; "Renato mudou o vencimento da parcela 2 de 26/12/2026 para 10/12/2026"; "Renato renomeou a cobrança para ‹título›".
 
-- [ ] **Vermelho**, `alteracoes.test.ts`: cada uma das frases acima a partir de um `before`/`after` de exemplo; `changed_by_name` "Sistema" sai como "Sistema …".
+- [ ] **Vermelho**, `alteracoes.test.ts`: cada uma das frases acima a partir de um `before`/`after` de exemplo; `changed_by_email` "Sistema" sai como "Sistema …".
 - [ ] **Vermelho**, `timeline-actions.test.ts`: `parcelas_alteradas` está em `TIPOS_DO_SISTEMA` e `deleteEntry` a recusa.
 - [ ] Rodar; esperado: falham.
 - [ ] **Código.** A janela lista data e hora (`formatarDataHora`) e a frase; sem rede, D8. Timeline: D7.

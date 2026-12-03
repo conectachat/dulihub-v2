@@ -201,8 +201,8 @@ Como (nossa):
   as funções novas, um `update` pela API. Cada linha: `organization_id`,
   `receivable_id`, `installment_id` (nulo na cobrança), `person_id`, a
   operação, **o antes e o depois** (só as colunas que mudaram, **sem
-  `updated_at`**), `changed_by = auth.uid()`, `changed_by_name` (o nome de quem
-  fez, copiado na hora) e `changed_at = now()`.
+  `updated_at`**), `changed_by = auth.uid()`, `changed_by_email` (o e-mail de login de quem
+  fez, copiado na hora; "Sistema" sem `auth.uid()`) e `changed_at = now()`.
 - **Sem nenhuma chave estrangeira** (revisão de 27/nov): uma `on delete set
   null` em `changed_by` faria a exclusão de um usuário dar `update` no registro,
   a trava recusaria, e a exclusão inteira cairia — o defeito que a 0060

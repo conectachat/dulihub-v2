@@ -351,7 +351,7 @@ Critério de aceite (CTR-1 a CTR-4):
 - O Ganho oferecido (CTR-4) passa pelo `ganhar_negocio` (0052), numa
   gravação só, e a cobrança do contrato nasce nele (REC-6, entrega 4a), com
   a organização da pessoa: esse caminho não tem o I2, o I20 nem o I24. A
-  cobrança manual do Financeiro continua com o I20 e o I24 (REC-1, REC-2).
+  cobrança manual do Financeiro também não os tem mais (REC-10).
 - Nenhum dado de cliente é digitado pela equipe entre a ficha e o contrato.
 
 Dúvidas que bloqueiam este módulo estão em §10 (Q1, Q2, Q4 e Q14; a Q3 foi decidida em 17/nov).
@@ -377,14 +377,17 @@ Dúvidas que bloqueiam este módulo estão em §10 (Q1, Q2, Q4 e Q14; a Q3 foi d
 
 | ID | Requisito | Pri. | Estado |
 |---|---|---|---|
-| REC-1 | Cobrança por cliente, em real ou dólar, com desconto | P0 | 🟡 — cobrança não é tudo-ou-nada; carimbada com a organização de quem clicou (I20, I24) |
-| REC-2 | Parcelas geradas sem perder centavo; baixa com data e, em dólar, cotação opcional (24/nov: o dinheiro pode ficar em dólar e ser convertido depois; sem cotação, a parcela fica fora do recebido em reais) | P0 | 🟡 — entrada negativa gera parcela negativa (I20) |
+| REC-1 | Cobrança por cliente, em real ou dólar, com desconto | P0 | ✅ |
+| REC-2 | Parcelas geradas sem perder centavo; baixa com data e, em dólar, cotação opcional (24/nov: o dinheiro pode ficar em dólar e ser convertido depois; sem cotação, a parcela fica fora do recebido em reais) | P0 | ✅ |
 | REC-3 | Lista com filtros (vencidas, a vencer, pagas) e números do mês | P0 | ✅ |
 | REC-4 | Funciona sem internet | P0 | 🟡 — sem o prazo de 14 dias (I19), "Nenhuma cobrança" antes de baixar (I26), e os defeitos da fila (I17, I21, I23) |
 | REC-5 | Anexar boleto e nota fiscal à parcela — virou o CLI-6 (entregue em 19/nov) | P1 | ✅ |
 | REC-6 | Cobranças criadas no Ganho a partir da forma de pagamento confirmada, uma por parte, sem duplicar (17/nov; antes dependia do contrato, CTR-2). Nascem no banco, na mesma gravação do Ganho, com a organização **da pessoa** — esse caminho não passa pelos defeitos I20 e I24 da cobrança manual. *Entrega 4a (22/nov): o passo (7) de `ganhar_negocio` (0059), que grava `charges_created_at`. 23/nov: sem "criar as cobranças mesmo assim" — com a forma enviada ou recusada, nenhuma cobrança nasce; o cliente que confirmou por fora passa por "Confirmar pela equipe". O resumo dessas duas situações, na 4b* *Entrega 4b (23/nov): o resumo diz por que a forma enviada ou recusada não cria cobrança* | P0 | ✅ |
 | REC-8 | Nota fiscal emitida pelo app | P2 | ⬜ — depende do provedor |
 | REC-9 | Cotação do dólar sugerida automaticamente (Banco Central), sempre corrigível | P2 | ⬜ |
+| REC-10 | Na criação, as parcelas aparecem numa tabela editável (valor, vencimento e forma por parcela), e a cobrança só grava quando a soma fecha com o total. Tudo-ou-nada, com a organização do cliente (fecha I20 e I24 na cobrança manual) *(`criar_cobranca`, 0076, 3/dez)* | P0 | ✅ |
+| REC-11 | Depois de criada, "Editar parcelas": muda valor e forma (inclusive de parcela paga), vencimento da parcela em aberto, inclui e remove parcelas em aberto, e muda o total explicitamente; tudo no histórico do cliente *(`reprogramar_cobranca`, 0077 e 0078)* | P0 | ✅ |
+| REC-12 | Toda alteração em cobrança e parcela fica registrada com quem fez, quando, o antes e o depois; o registro sobrevive à exclusão e ninguém o altera. A janela "Alterações" mostra o nome atual de quem fez (senão o e-mail guardado, senão "Sistema") *(0074 e 0075)* | P0 | ✅ |
 
 Critério de aceite do REC-6 (entrega 4a; o resto em `docs/superpowers/specs/2026-11-21-entrega-4a-forma-de-pagamento-design.md` §8):
 

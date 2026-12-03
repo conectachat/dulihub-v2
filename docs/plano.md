@@ -398,6 +398,42 @@ migration: o banco já aceitava as duas coisas.
 - Fica para depois, se precisar: registrar as conversões (dólar → real) para
   saber o valor real em reais.
 
+### Parcelas editáveis (27/nov a 3/dez)
+
+Pedido do Renato: a cobrança de R$ 31.000 (EB-2 NIW) saiu em duas parcelas
+iguais e não havia como mudar a 1ª para R$ 16.000 e a 2ª para Cartão. Desenho:
+`docs/superpowers/specs/2026-11-27-parcelas-editaveis-design.md`. Plano:
+`docs/superpowers/plans/2026-11-27-parcelas-editaveis.md`. Requisitos: REC-10,
+REC-11 e REC-12 na spec.
+
+- **Criar:** tabela de parcelas editável (valor, vencimento e forma por
+  parcela); só grava com a soma fechada; "Ajustar na última" e "Dividir igual
+  de novo". `criar_cobranca` (0076) é tudo-ou-nada e carimba a organização do
+  cliente — fecha o I20 e o I24 na cobrança manual.
+- **Editar:** "Editar parcelas" muda valor e forma (também de parcela paga),
+  vencimento só da parcela em aberto, inclui e remove parcelas em aberto (paga
+  ou com anexo não sai) e muda o total à parte. `reprogramar_cobranca` (0077;
+  0078 põe as parcelas removidas primeiro no texto da atividade). Funciona sem
+  internet, com o selo de pendente; recusa do servidor deixa a cobrança
+  inteira como estava.
+- **Alterações:** `receivable_changes` (0074) guarda, por gatilho, quem mexeu
+  em cobrança e parcela, quando, o antes e o depois, sem chave estrangeira,
+  imutável. A 0075 troca o nome pelo e-mail de login na hora (`changed_by_email`,
+  "Sistema" sem usuário), acrescenta `seq` para desempatar e tira a escrita do
+  `service_role`. A janela "Alterações" mostra o nome atual do perfil, senão
+  o e-mail guardado, senão "Sistema", da mais nova para a mais antiga, com o
+  número da parcela vindo do servidor. Valores em frases usam `formatarMoeda`
+  (redondo sem ",00").
+- **Pendente para a entrega seguinte — fechar a porta lateral** (a "0075" do
+  desenho; o próximo número livre é a **0079**): recusar `insert` direto de
+  cobrança e de parcela pelo PostgREST e a mudança direta de vencimento de
+  parcela paga, deixando só as funções, a baixa, o vencimento da parcela em
+  aberto e o Ganho. Fazer quando a tela Sincronização dos aparelhos não mostrar
+  mais item antigo, para não recusar gravação que ainda está na fila.
+- **Falta o caso real:** o Renato corrige pela tela a cobrança EB-2 NIW de
+  R$ 31.000 (16.000 Pix paga em 26/11 + 15.000 Cartão) e confere "Alterações" e
+  a linha do tempo, depois do push.
+
 ---
 
 ## 3. Pendências do Renato
