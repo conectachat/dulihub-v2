@@ -42,6 +42,7 @@ import {
   comoDigitado,
   erroDoPlano,
   linhasDasParcelas,
+  numeroAposSalvar,
   paraEnvio,
   planoGerado,
 } from "@/lib/plano-de-parcelas";
@@ -514,7 +515,7 @@ function EditarParcelas({
     const de = antes.get(l.id);
     const mudou = de !== undefined && emCentavos(parseMoney(l.amount) ?? 0) !== emCentavos(de);
     return l.paga && l.paidOn && mudou
-      ? [`A parcela ${i + 1} já foi paga. Mudar o valor dela muda o recebido de ${mesDe(l.paidOn)}.`]
+      ? [`A parcela ${numeroAposSalvar(linhas, i)} já foi paga. Mudar o valor dela muda o recebido de ${mesDe(l.paidOn)}.`]
       : [];
   });
 

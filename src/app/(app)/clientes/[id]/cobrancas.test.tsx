@@ -433,6 +433,21 @@ describe("Editar parcelas", () => {
     ).toBeTruthy();
   });
 
+  it("o aviso da paga usa o número de depois de salvar, não a posição na tabela", async () => {
+    await abrir();
+
+    fireEvent.click(janela().getByRole("button", { name: "+ Adicionar parcela" }));
+    fireEvent.change(janela().getByLabelText("Vencimento da parcela 3"), {
+      target: { value: "2000-01-01" },
+    });
+    fireEvent.change(valor(1), { target: { value: "16000" } });
+    expect(
+      janela().getByText(
+        "A parcela 2 já foi paga. Mudar o valor dela muda o recebido de novembro.",
+      ),
+    ).toBeTruthy();
+  });
+
   it("a paga não sai nem muda de vencimento; a em aberto, sim", async () => {
     await abrir();
 

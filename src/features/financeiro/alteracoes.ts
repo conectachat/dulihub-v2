@@ -31,8 +31,16 @@ function campos(valor: Json | null): Campos {
 const numero = (v: Json | undefined) => (typeof v === "number" ? v : undefined);
 const texto = (v: Json | undefined) => (typeof v === "string" ? v : null);
 
+/**
+ * O nome do perfil é editável por qualquer um (`profiles_update_self`), então
+ * sozinho dá para se passar por outra pessoa; o e-mail guardado vem de
+ * `auth.users` e não. Os dois juntos.
+ */
 export function quemFez(linha: Tables<"receivable_changes">, nomes: Map<string, string>): string {
-  return (linha.changed_by && nomes.get(linha.changed_by)) || linha.changed_by_email;
+  const nome = (linha.changed_by && nomes.get(linha.changed_by)) || "";
+  const email = linha.changed_by_email;
+  if (nome && email) return `${nome} (${email})`;
+  return nome || email || "Sistema";
 }
 
 /**

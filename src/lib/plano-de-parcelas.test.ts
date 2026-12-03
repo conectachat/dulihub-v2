@@ -7,6 +7,7 @@ import {
   diferencaEmCentavos,
   erroDoPlano,
   linhaNova,
+  numeroAposSalvar,
   paraEnvio,
   planoGerado,
   type LinhaDoPlano,
@@ -119,5 +120,17 @@ describe("paraEnvio", () => {
       { id: "a", amount: 10, due_on: "2026-11-26", method: "pix", organization_id: "o1" },
       { id: "b", amount: 20, due_on: "2026-11-26", method: "boleto", organization_id: "o1" },
     ]);
+  });
+});
+
+describe("numeroAposSalvar", () => {
+  it("numera como o salvar: pela data, e o empate na ordem da lista", () => {
+    const paga = linha("10", { id: "paga", due_on: "2026-12-10", paga: true });
+    const antes = linha("10", { id: "antes", due_on: "2026-11-01" });
+    const mesmoDia = linha("10", { id: "dia", due_on: "2026-12-10" });
+    const plano = [paga, antes, mesmoDia];
+    expect(numeroAposSalvar(plano, 0)).toBe(2);
+    expect(numeroAposSalvar(plano, 1)).toBe(1);
+    expect(numeroAposSalvar(plano, 2)).toBe(3);
   });
 });

@@ -83,6 +83,12 @@ export function linhaNova(linhas: LinhaDoPlano[], total: number): LinhaDoPlano {
   return nova(valor, somarMeses(ultima.due_on, 1), ultima.method);
 }
 
+/** O número que a parcela terá depois de salvar: pela data, e o empate na ordem da lista. */
+export function numeroAposSalvar(linhas: LinhaDoPlano[], indice: number): number {
+  const { due_on } = linhas[indice];
+  return linhas.filter((l, i) => l.due_on < due_on || (l.due_on === due_on && i < indice)).length + 1;
+}
+
 export function erroDoPlano(total: number, linhas: LinhaDoPlano[]): string | null {
   if (linhas.length === 0) return "A cobrança precisa de ao menos uma parcela.";
   if (linhas.length > 36) return "No máximo 36 parcelas.";

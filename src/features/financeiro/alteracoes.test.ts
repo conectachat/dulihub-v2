@@ -187,10 +187,18 @@ describe("fraseDaAlteracao", () => {
 });
 
 describe("quemFez", () => {
-  it("o nome atual do perfil; sem nome, o e-mail guardado na hora", () => {
+  it("nome e e-mail guardado juntos: o nome não esconde quem de fato foi", () => {
     const l = linha({});
-    expect(quemFez(l, new Map([["u1", "Renato"]]))).toBe("Renato");
-    expect(quemFez(l, new Map())).toBe("renato@duli.com");
+    expect(quemFez(l, new Map([["u1", "Renato"]]))).toBe("Renato (renato@duli.com)");
+  });
+
+  it("sem nome, o e-mail guardado na hora", () => {
+    expect(quemFez(linha({}), new Map())).toBe("renato@duli.com");
+  });
+
+  it("sem e-mail: o nome; sem nada, Sistema", () => {
+    expect(quemFez(linha({ changed_by_email: "" }), new Map([["u1", "Renato"]]))).toBe("Renato");
+    expect(quemFez(linha({ changed_by: null, changed_by_email: "" }), new Map())).toBe("Sistema");
   });
 });
 
@@ -254,7 +262,7 @@ describe("alteracoesDaCobranca", () => {
     ]);
     expect(perfis).toHaveBeenCalledTimes(1);
     expect(perfis).toHaveBeenCalledWith("id", ["u1", "u2"]);
-    expect(r.alteracoes.map((a) => a.quem)).toEqual(["Renato", "ana@duli.com", "Renato", "Sistema"]);
+    expect(r.alteracoes.map((a) => a.quem)).toEqual(["Renato (renato@duli.com)", "ana@duli.com", "Renato (renato@duli.com)", "Sistema"]);
   });
 });
 
