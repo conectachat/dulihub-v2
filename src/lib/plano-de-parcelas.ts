@@ -23,11 +23,27 @@ export type LinhaDoPlano = {
   temAnexo: boolean;
 };
 
-const comoDigitado = (centavos: number) => String(emMoeda(centavos)).replace(".", ",");
+export const comoDigitado = (centavos: number) => String(emMoeda(centavos)).replace(".", ",");
 
 function nova(amount: string, due_on: string, method: Metodo): LinhaDoPlano {
   const id = novoId();
   return { chave: id, id, amount, due_on, method, paga: false, paidOn: null, temAnexo: false };
+}
+
+/** As parcelas gravadas, como linhas da tabela ("Editar parcelas"). */
+export function linhasDasParcelas(
+  parcelas: { id: string; amount: number; due_on: string; method: string; paid_on: string | null }[],
+): LinhaDoPlano[] {
+  return parcelas.map((p) => ({
+    chave: p.id,
+    id: p.id,
+    amount: comoDigitado(emCentavos(p.amount)),
+    due_on: p.due_on,
+    method: p.method as Metodo,
+    paga: p.paid_on !== null,
+    paidOn: p.paid_on,
+    temAnexo: false,
+  }));
 }
 
 export function planoGerado(

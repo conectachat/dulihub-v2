@@ -69,7 +69,9 @@ export function TabelaDeParcelas({
         + Adicionar parcela
       </Button>
 
-      <Soma linhas={linhas} total={total} moeda={moeda} aoMudar={aoMudar} />
+      <div aria-live="polite">
+        <Soma linhas={linhas} total={total} moeda={moeda} aoMudar={aoMudar} />
+      </div>
     </div>
   );
 }
@@ -94,7 +96,7 @@ function Linha({
       : null;
 
   return (
-    <li className="flex items-start gap-2">
+    <li className="flex flex-wrap items-start gap-2">
       <span className="w-5 shrink-0 pt-1.5 text-sm text-muted-foreground">{numero}</span>
 
       {/* No celular, uma embaixo da outra; na tela larga, em colunas. */}
@@ -155,6 +157,9 @@ function Linha({
       >
         <X className="h-4 w-4" />
       </Button>
+
+      {/* O `title` de botão desabilitado não aparece no toque nem no teclado. */}
+      {travada ? <p className="basis-full pl-7 text-xs text-muted-foreground">{travada}</p> : null}
     </li>
   );
 }
@@ -172,6 +177,15 @@ function Soma({
 }) {
   const diferenca = diferencaEmCentavos(total, linhas);
   const dinheiro = (centavos: number) => formatarMoeda(emMoeda(centavos), moeda);
+
+  // Sem linha nenhuma a conta "fecha" com total zero, mas não há o que gravar.
+  if (linhas.length === 0 && diferenca === 0) {
+    return (
+      <p className="text-sm font-medium text-destructive">
+        A cobrança precisa de ao menos uma parcela.
+      </p>
+    );
+  }
 
   if (diferenca === 0) {
     const t = dinheiro(emCentavos(total));

@@ -1,8 +1,8 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Cobranca } from "@/features/financeiro/consultas-locais";
-import { criarCobranca } from "@/features/financeiro/escritas-locais";
+import { criarCobranca, editarParcelas } from "@/features/financeiro/escritas-locais";
 import { gravou } from "@/lib/action-state";
 import { parseMoney } from "@/lib/numbers";
 import { formatarMoeda } from "@/lib/totals";
@@ -39,6 +39,7 @@ vi.mock("@/features/financeiro/anexos", async (importOriginal) => ({
 vi.mock("@/features/financeiro/consultas-locais", () => ({ cobrancasDoContato: vi.fn() }));
 vi.mock("@/features/financeiro/escritas-locais", () => ({
   criarCobranca: vi.fn(),
+  editarParcelas: vi.fn(),
   darBaixa: vi.fn(),
   desfazerBaixa: vi.fn(),
   mudarVencimento: vi.fn(),
@@ -375,5 +376,159 @@ describe("Nova cobrança", () => {
       [16000, "pix"],
       [15000, "cartao"],
     ]);
+  });
+});
+
+/**
+ * Editar parcelas depois de criada (spec §2, critérios 4, 5, 6): a mesma
+ * tabela, com o total fixo até "Mudar o total". A cobrança do Renato:
+ * R$ 31.000 em 15.500 (paga em 26/11) + 15.500 em aberto.
+ */
+describe("Editar parcelas", () => {
+  const renato = () =>
+    cobranca("r", "BRL", [
+      [15500, "2026-11-26", "2026-11-26"],
+      [15500, "2026-12-26", null],
+    ]);
+  const real = (v: number) => formatarMoeda(v, "BRL").replace(/\s/g, " ");
+  const janela = () => within(screen.getByRole("dialog"));
+
+  async function abrir(c: Cobranca = renato()) {
+    cobrancas = [c];
+    render(<Cobrancas personId="p1" />);
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("button", { name: `Editar parcelas de ${c.title}` }));
+  }
+  const valor = (n: number) => janela().getByLabelText(`Valor da parcela ${n}`) as HTMLInputElement;
+  const remover = (n: number) =>
+    janela().getByRole("button", { name: `Remover a parcela ${n}` }) as HTMLButtonElement;
+  const salvar = () => janela().getByRole("button", { name: "Salvar" }) as HTMLButtonElement;
+
+  it("abre com as duas linhas, o total fixo e Mudar o total", async () => {
+    await abrir();
+
+    expect(parseMoney(valor(1).value)).toBe(15500);
+    expect(parseMoney(valor(2).value)).toBe(15500);
+    expect(janela().getByText(`Total ${real(31000)}`)).toBeTruthy();
+    expect(janela().getByRole("button", { name: "Mudar o total" })).toBeTruthy();
+    expect(janela().queryByLabelText("Total")).toBeNull();
+    // A moeda não muda: a cotação das pagas perderia o sentido.
+    expect(janela().queryByLabelText("Moeda")).toBeNull();
+  });
+
+  it("mudar o valor da paga avisa qual mês de recebido muda", async () => {
+    await abrir();
+
+    fireEvent.change(valor(1), { target: { value: "16000" } });
+    expect(
+      janela().getByText(
+        "A parcela 1 já foi paga. Mudar o valor dela muda o recebido de novembro.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("a paga não sai nem muda de vencimento; a em aberto, sim", async () => {
+    await abrir();
+
+    expect(remover(1).disabled).toBe(true);
+    expect(janela().queryByLabelText("Vencimento da parcela 1")).toBeNull();
+    expect(remover(2).disabled).toBe(false);
+    expect(janela().getByLabelText("Vencimento da parcela 2")).toBeTruthy();
+  });
+
+  it("Mudar o total destrava o campo, mostra o de antes, e a soma confere contra o novo", async () => {
+    await abrir();
+
+    fireEvent.click(janela().getByRole("button", { name: "Mudar o total" }));
+    const total = janela().getByLabelText("Total") as HTMLInputElement;
+    expect(parseMoney(total.value)).toBe(31000);
+    expect(janela().getByText(`antes: ${real(31000)}`)).toBeTruthy();
+
+    fireEvent.change(total, { target: { value: "32000" } });
+    expect(janela().getByText(`Faltam ${real(1000)}`)).toBeTruthy();
+    expect(salvar().disabled).toBe(true);
+
+    fireEvent.change(valor(2), { target: { value: "16500" } });
+    expect(janela().getByText(`Soma ${real(32000)} de ${real(32000)} ✓`)).toBeTruthy();
+    expect(salvar().disabled).toBe(false);
+  });
+
+  it("o caso do Renato: 16.000 Pix pago + 15.000 Cartão vão para a ação (critério 4)", async () => {
+    vi.mocked(editarParcelas).mockResolvedValue(gravou());
+    await abrir();
+
+    fireEvent.change(valor(1), { target: { value: "16.000" } });
+    fireEvent.click(janela().getByRole("button", { name: "Ajustar na última parcela" }));
+    fireEvent.change(janela().getByLabelText("Forma da parcela 2"), { target: { value: "cartao" } });
+    fireEvent.click(salvar());
+    await vi.waitFor(() => expect(editarParcelas).toHaveBeenCalledTimes(1));
+
+    const dados = vi.mocked(editarParcelas).mock.calls[0][1];
+    expect(dados.get("id")).toBe("r");
+    expect(parseMoney(dados.get("amount") as string)).toBe(31000);
+    const parcelas = JSON.parse(dados.get("parcelas") as string);
+    expect(
+      parcelas.map((p: { id: string; amount: number; due_on: string; method: string }) => [
+        p.id,
+        p.amount,
+        p.due_on,
+        p.method,
+      ]),
+    ).toEqual([
+      ["r-0", 16000, "2026-11-26", "pix"],
+      ["r-1", 15000, "2026-12-26", "cartao"],
+    ]);
+  });
+
+  it("sem mudança, Salvar manda o plano de antes e fecha", async () => {
+    vi.mocked(editarParcelas).mockReset();
+    vi.mocked(editarParcelas).mockResolvedValue(gravou());
+    await abrir();
+
+    fireEvent.click(salvar());
+    await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    // A ação compara com o espelho e não enfileira nada (escritas-locais).
+    const dados = vi.mocked(editarParcelas).mock.calls[0][1];
+    expect(dados.get("amount")).toBe("31000");
+    expect(JSON.parse(dados.get("parcelas") as string).map((p: { amount: number }) => p.amount)).toEqual([
+      15500, 15500,
+    ]);
+  });
+
+  it("com rede, parcela com anexo não sai, e diz por quê à vista (critério 6)", async () => {
+    anexosNoBanco = [
+      {
+        id: "x1",
+        installment_id: "r-1",
+        kind: "boleto",
+        filename: "boleto.pdf",
+        storage_path: "o1/p1/r/r-1/x1/boleto.pdf",
+        created_at: "2026-11-10T12:00:00Z",
+      },
+    ];
+    await abrir();
+
+    expect(remover(2).disabled).toBe(true);
+    expect(janela().getByText("Remova os anexos antes.")).toBeTruthy();
+  });
+
+  it("cobrança sem parcelas abre com Faltam ‹total›, para se consertar", async () => {
+    await abrir({ ...cobranca("v", "BRL", []), amount: 1500 });
+
+    expect(janela().queryByLabelText(/^Valor da parcela/)).toBeNull();
+    expect(janela().getByText(`Faltam ${real(1500)}`)).toBeTruthy();
+    expect(salvar().disabled).toBe(true);
+  });
+
+  it("total acima do valor de tabela: a frase do banco, e Salvar desabilitado", async () => {
+    await abrir({ ...renato(), list_amount: 31000 });
+
+    fireEvent.click(janela().getByRole("button", { name: "Mudar o total" }));
+    fireEvent.change(janela().getByLabelText("Total"), { target: { value: "32000" } });
+    fireEvent.change(valor(2), { target: { value: "16500" } });
+
+    expect(janela().getByText("O valor de tabela não pode ser menor que o valor cobrado")).toBeTruthy();
+    expect(salvar().disabled).toBe(true);
   });
 });

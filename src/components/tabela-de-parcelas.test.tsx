@@ -141,10 +141,28 @@ describe("TabelaDeParcelas", () => {
     const removerPaga = screen.getByRole("button", { name: "Remover a parcela 1" }) as HTMLButtonElement;
     expect(removerPaga.disabled).toBe(true);
     expect(removerPaga.title).toBe("Desfaça a baixa antes de remover.");
+    // O `title` de botão desabilitado não aparece no toque nem no teclado.
+    expect(screen.getByText("Desfaça a baixa antes de remover.")).toBeTruthy();
 
     expect(screen.getByLabelText("Vencimento da parcela 2")).toBeTruthy();
     const removerComAnexo = screen.getByRole("button", { name: "Remover a parcela 2" }) as HTMLButtonElement;
     expect(removerComAnexo.disabled).toBe(true);
     expect(removerComAnexo.title).toBe("Remova os anexos antes.");
+    expect(screen.getByText("Remova os anexos antes.")).toBeTruthy();
+  });
+
+  it("a linha da soma é anunciada a quem usa leitor de tela", () => {
+    render(<Pai inicio={em2x()} total={31000} />);
+
+    digitar(1, "16000");
+    const frase = screen.getByText(`Sobram ${real(500)}`);
+    expect(frase.closest("[aria-live]")?.getAttribute("aria-live")).toBe("polite");
+  });
+
+  it("sem nenhuma linha, nada de ✓, nem com total zero", () => {
+    render(<Pai inicio={[]} total={0} />);
+
+    expect(screen.queryByText(/✓/)).toBeNull();
+    expect(screen.getByText("A cobrança precisa de ao menos uma parcela.")).toBeTruthy();
   });
 });

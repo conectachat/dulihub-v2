@@ -2,10 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { CalendarClock, Download, Paperclip, Plus, Wallet } from "lucide-react";
+import { CalendarClock, Download, ListOrdered, Paperclip, Plus, Wallet } from "lucide-react";
 import { toast } from "sonner";
 
 import { ConfirmAction } from "@/components/confirm-action";
+import { FieldError } from "@/components/field-error";
 import { FormDialog } from "@/components/form-dialog";
 import { InlineText } from "@/components/inline-text";
 import { NativeSelect } from "@/components/native-select";
@@ -30,13 +31,20 @@ import {
   criarCobranca,
   darBaixa,
   desfazerBaixa,
+  editarParcelas,
   excluirCobranca,
   mudarVencimento,
   renomearCobranca,
 } from "@/features/financeiro/escritas-locais";
 import { parseMoney } from "@/lib/numbers";
 import { METODOS, ROTULO_DO_METODO, type Metodo } from "@/lib/parcelas";
-import { erroDoPlano, paraEnvio, planoGerado } from "@/lib/plano-de-parcelas";
+import {
+  comoDigitado,
+  erroDoPlano,
+  linhasDasParcelas,
+  paraEnvio,
+  planoGerado,
+} from "@/lib/plano-de-parcelas";
 import { situacaoDaParcela, totaisPorMoeda } from "@/features/financeiro/regras";
 import { falhou, type ActionState } from "@/lib/action-state";
 import { abrirEmNovaAba, baixar } from "@/lib/abrir";
@@ -47,7 +55,7 @@ import { useSincronia } from "@/lib/local/estado";
 import { bancoDoUsuario, filaDoUsuario, sincronizarAgora } from "@/lib/local/sincronizador";
 import { createClient } from "@/lib/supabase/client";
 import { useUsuarioLocal } from "@/lib/local/usuario";
-import { formatarMoeda } from "@/lib/totals";
+import { emCentavos, formatarMoeda } from "@/lib/totals";
 import { cn } from "@/lib/utils";
 
 /**
@@ -467,6 +475,127 @@ function NovaCobranca({ personId }: { personId: string }) {
   );
 }
 
+const MES = new Intl.DateTimeFormat("pt-BR", { month: "long", timeZone: "UTC" });
+// Meio-dia UTC: um dia, não um instante (como `formatarDiaDaSemana`).
+const mesDe = (dia: string) => MES.format(new Date(`${dia.slice(0, 10)}T12:00:00Z`));
+
+/**
+ * Corrigir o plano depois de criada (spec §2): a mesma tabela da Nova
+ * cobrança, com o total fixo até "Mudar o total". A moeda não muda: a cotação
+ * das parcelas pagas perderia o sentido. As regras da paga estão na tabela
+ * (vencimento travado, × desabilitado) e, de novo, na função do banco.
+ *
+ * Os anexos só se sabem com rede; sem ela, a parcela com anexo mostra o ×
+ * ativo e a recusa vem do servidor, como conflito com a frase — como o
+ * Excluir faz hoje.
+ */
+function EditarParcelas({
+  cobranca,
+  temAnexo,
+}: {
+  cobranca: Cobranca;
+  temAnexo: (parcela: string) => boolean;
+}) {
+  const [linhas, setLinhas] = useState(() => linhasDasParcelas(cobranca.parcelas));
+  // `null`: o total fixo; texto: destravado por "Mudar o total".
+  const [novoTotal, setNovoTotal] = useState<string | null>(null);
+
+  const moeda = cobranca.currency as "BRL" | "USD";
+  const totalDeAntes = comoDigitado(emCentavos(cobranca.amount));
+  const total = novoTotal === null ? cobranca.amount : (parseMoney(novoTotal) ?? 0);
+  // O `check` da 0033 recusaria depois, como conflito.
+  const acimaDaTabela =
+    cobranca.list_amount !== null && emCentavos(total) > emCentavos(cobranca.list_amount);
+
+  const antes = new Map(cobranca.parcelas.map((p) => [p.id, p.amount]));
+  const avisos = linhas.flatMap((l, i) => {
+    const de = antes.get(l.id);
+    const mudou = de !== undefined && emCentavos(parseMoney(l.amount) ?? 0) !== emCentavos(de);
+    return l.paga && l.paidOn && mudou
+      ? [`A parcela ${i + 1} já foi paga. Mudar o valor dela muda o recebido de ${mesDe(l.paidOn)}.`]
+      : [];
+  });
+
+  return (
+    <FormDialog
+      acao={editarParcelas}
+      titulo={`Editar parcelas — ${cobranca.title}`}
+      descricao="Valor, vencimento e forma de cada parcela. A soma precisa fechar com o total."
+      gatilho={
+        <Button
+          variant="outline"
+          size="sm"
+          className="rounded-xl"
+          aria-label={`Editar parcelas de ${cobranca.title}`}
+        >
+          <ListOrdered className="mr-1 h-4 w-4 text-primary" />
+          Editar parcelas
+        </Button>
+      }
+      podeSalvar={!acimaDaTabela && erroDoPlano(total, linhas) === null}
+      aoAbrir={() => {
+        setLinhas(linhasDasParcelas(cobranca.parcelas));
+        setNovoTotal(null);
+      }}
+    >
+      <input type="hidden" name="id" value={cobranca.id} />
+      <input type="hidden" name="amount" value={novoTotal ?? totalDeAntes} />
+      {/* A organização quem põe é a ação, tirada da cobrança. */}
+      <input type="hidden" name="parcelas" value={JSON.stringify(paraEnvio(linhas, ""))} />
+
+      {novoTotal === null ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="text-sm font-medium">{`Total ${formatarMoeda(cobranca.amount, moeda)}`}</p>
+          <Button
+            type="button"
+            variant="link"
+            size="sm"
+            className="h-auto p-0"
+            onClick={() => setNovoTotal(totalDeAntes)}
+          >
+            Mudar o total
+          </Button>
+        </div>
+      ) : (
+        <div className="space-y-1">
+          <Label htmlFor={`total-${cobranca.id}`}>Total</Label>
+          <div className="flex flex-wrap items-center gap-3">
+            <Input
+              id={`total-${cobranca.id}`}
+              inputMode="decimal"
+              value={novoTotal}
+              onChange={(e) => setNovoTotal(e.target.value)}
+              className="max-w-48 rounded-xl"
+            />
+            <span className="text-xs text-muted-foreground">
+              {`antes: ${formatarMoeda(cobranca.amount, moeda)}`}
+            </span>
+          </div>
+          <FieldError
+            mensagem={acimaDaTabela ? "O valor de tabela não pode ser menor que o valor cobrado" : null}
+            pequeno
+          />
+        </div>
+      )}
+
+      <TabelaDeParcelas
+        linhas={linhas.map((l) => ({ ...l, temAnexo: temAnexo(l.id) }))}
+        total={total}
+        moeda={moeda}
+        aoMudar={setLinhas}
+      />
+
+      <div aria-live="polite" className="space-y-2">
+        {avisos.map((aviso) => (
+          <p key={aviso} className="rounded-xl border bg-warning/15 p-3 text-sm">
+            {aviso}
+          </p>
+        ))}
+      </div>
+    </FormDialog>
+  );
+}
+
 // ------------------------------------------------------------------ anexos
 //
 // Boleto, nota fiscal e comprovante da parcela (CLI-6). Fora do espelho: vão
@@ -701,6 +830,10 @@ export function Cobrancas({ personId }: { personId: string }) {
                   className="min-w-40 flex-1"
                 />
                 <SeloPendente pendente={c.pendente} conflito={c.conflito} />
+                <EditarParcelas
+                  cobranca={c}
+                  temAnexo={(parcela) => online && anexosDa(parcela).length > 0}
+                />
                 <ConfirmAction
                   action={excluirCobranca}
                   hidden={{ id: c.id, person_id: personId }}
