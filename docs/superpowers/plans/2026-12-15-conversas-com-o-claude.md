@@ -26,18 +26,41 @@
 |---|---|---|
 | D1 | Migrations **`0079_conversas`** e **`0080_fixture_robo_de_teste`**. Conferir o número livre com `ls supabase/migrations` antes de cada uma | Um arquivo por aplicação |
 | D2 | Conta de teste nova, **`teste-robo@duliconsulting.com`**, com senha em `RLS_SENHA_ROBO` e **sem organização**. A 0080 cria a autorização `teste-parceiro → teste-robo`, idempotente e por e-mail, como a 0015 | O robô de produção também não tem organização |
-| D3 | Quem prova "outro da gestão não vê" é a `teste-executora`. A policy de leitura não consulta papel, só `user_id = auth.uid()` ou o robô | Não mexer nos papéis das contas atuais, porque o `espelho.test.ts` depende deles |
+| D3 | Quem prova "outra pessoa da gestão não vê" é a `teste-executora`, `admin` de outra organização. Nenhuma fixture tem duas pessoas da gestão na mesma organização. O caso não precisa disso, porque a policy de leitura não consulta papel, só `user_id = auth.uid()` ou o robô. Fica registrado como limite do teste | Não mexer nos papéis das contas atuais, porque o `espelho.test.ts` depende deles |
 | D4 | O robô muda só as colunas permitidas, e quem garante é um **gatilho `before update`**: "O robô só altera o andamento da conversa." e "Mensagem enviada não se altera." | Um gatilho cobre as duas tabelas sem mexer nos privilégios do `authenticated` |
 | D5 | Mensagem nova atualiza `conversations.updated_at` por gatilho `security definer` (`private.tocar_conversa`) | O dono não tem policy de `update` em `conversations` |
-| D6 | `client_folder` validado no banco (`~ '^[^/\\]+$'`, não `.` nem `..`, no máximo 200 caracteres) e de novo no serviço | O nome vira caminho no disco |
+| D6 | `client_folder` validado no banco e de novo no serviço:<br>• `~ '^[^/\\[:cntrl:]]+$'`;<br>• não pode ser `.` nem `..`;<br>• `client_folder = btrim(client_folder)` e `length(btrim(client_folder)) > 0`;<br>• no máximo 200 caracteres.<br>O `acharPasta` compara os nomes normalizados em NFC dos dois lados | O nome vira caminho no disco. Nomes digitados no iPhone e os do OneDrive podem vir com acentos codificados de jeitos diferentes |
 | D7 | **Enviar fica desabilitado** enquanto há mensagem `pending` ou `running` na conversa | Evita resposta fora de ordem sem regra a mais no banco |
 | D8 | `runner/` fica fora do app: `exclude` no `tsconfig.json` da raiz, `globalIgnores` no `eslint.config.mjs` e linha no `.dockerignore`. Tem `package.json`, `tsconfig.json` e `bun test` próprios, e um passo no CI | O app e o serviço não quebram a montagem um do outro |
 | D9 | **Pasta de trabalho fixa por conversa:** `~/.local/share/dulihub-conversas/conversas/<conversation_id>/`, com um atalho `cliente → <espelho>/<status>/<nome>` refeito a cada mensagem. É o `cwd` do Claude | O SDK guarda a sessão pelo `cwd`. Se o cliente mudar de status no OneDrive, o atalho muda e o `resume` continua achando a conversa |
-| D10 | **`canUseTool` é a cerca.** `Read`, `Glob` e `Grep` só dentro da pasta real do cliente (resolvida com `realpath`) ou das skills em `~/.claude`. `Write` e `Edit` só dentro de `cliente/_Claude/`. `WebSearch`, `WebFetch`, `Skill` e `TodoWrite` liberados. O resto, inclusive `Bash`, recusado. `Glob` ou `Grep` sem caminho vale como o `cwd` | Sem a cerca, o Claude leria o disco inteiro da VPS. Uma função pura, testada caso a caso |
-| D11 | Texto aos poucos com `includePartialMessages: true`: soma os `text_delta` das mensagens `stream_event` (`event.type === "content_block_delta"`). O texto final vem de `result.result`, que substitui o acumulado. O `session_id` vem da primeira mensagem `system`/`init` | Os nomes vêm de `sdk.d.ts` 0.3.318, o instalado nesta VPS |
-| D12 | Opções do `query()`: `cwd` (D9), `resume` (o `claude_session_id`, quando houver), `canUseTool` (D10), `disallowedTools: ["Bash", "NotebookEdit"]`, `systemPrompt: { type: "preset", preset: "claude_code", append: INSTRUCOES_DA_DULI }`, `settingSources: ["user"]` (carrega as skills do Renato em `~/.claude`) e `abortController` (limite de 30 min) | O mínimo que o SDK pede, sem configuração solta |
-| D13 | Terminada a resposta, o serviço roda `systemctl --user start --no-block clientes-duli-sync.service`. O sincronizador gera o `.docx` e sobe a `_Claude`. Se já estiver rodando, o `flock` dele segura, e o próximo ciclo (no máximo 10 min) sobe | Reaproveita o que já funciona; nenhuma segunda subida para manter |
+| D10 | **A cerca é um gancho `PreToolUse`**, com a mesma função `decidir` repetida no `canUseTool` como segunda trava. O `canUseTool` sozinho não basta: o SDK só o chama quando a ferramenta não foi aprovada antes por modo, regra ou `allowedTools`. A regra da `decidir` está abaixo da tabela | Sem a cerca, o Claude leria o disco inteiro da VPS, inclusive as credenciais. Uma função pura, testada caso a caso (revisão de 19/dez, C1 e I2) |
+| D11 | Texto aos poucos com `includePartialMessages: true`: soma os `text_delta` das mensagens `stream_event` com `parent_tool_use_id === null` (`event.type === "content_block_delta"`). O acumulado é o que vale. `result.result` só entra se nada foi acumulado. O `session_id` vem da primeira mensagem `system`/`init` | Os nomes vêm de `sdk.d.ts` 0.3.318. Trocar pelo `result` apagaria o texto dos turnos anteriores, que já apareceu na tela |
+| D12 | Opções do `query()`, todas explícitas para nada vir solto da máquina; o detalhe está abaixo da tabela | Nesta máquina a conta tem conectores do claude.ai que alcançam Supabase, OneDrive/SharePoint e Gmail. Sem `strictMcpConfig`, eles passam por cima da RLS do robô e da regra "originais nunca mudam" (revisão, C2) |
+| D13 | Terminada a resposta, o serviço roda `systemctl --user start --no-block clientes-duli-sync.service`. Se o sincronizador já estiver rodando, o comando não faz nada, e a `_Claude` sobe na rodada seguinte. A tela não promete prazo; o critério de aceite fala em "na próxima sincronização" | `start` numa unidade `oneshot` já ativa não entra em fila (revisão, I5) |
 | D14 | Segredos do serviço em `~/.config/dulihub-conversas/ambiente` (`chmod 600`), lidos pelo systemd (`EnvironmentFile`): `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `ROBO_EMAIL`, `ROBO_SENHA` | Fora do repositório e fora desta conversa |
+| D15 | **Mensagem reservada antes de ser respondida:** `update … set status = 'running' where id = $1 and status = 'pending' returning *`. Só segue se voltou linha. Qualquer exceção depois disso marca a mensagem `error`. Ela nunca volta a `pending` | Dois serviços rodando ao mesmo tempo responderiam duas vezes. Uma mensagem que falha antes do passo 3 travaria a fila para sempre (revisão, I9) |
+| D16 | **Segunda trava contra a API paga:** se `system/init.apiKeySource` não for `'none'` nem `'oauth'`, o serviço aborta a resposta, grava "O Claude não está usando a assinatura; nada foi respondido." e para | A verificação do ambiente não pega chave vinda de `apiKeyHelper`, `env` nas configurações, Bedrock ou Vertex (revisão, I10) |
+| D17 | **Sessão que não retoma:** se o `resume` falhar por sessão inexistente, o serviço limpa o `claude_session_id`, começa uma sessão nova e escreve no início da resposta: "(Não consegui retomar a conversa anterior; comecei uma nova a partir desta mensagem.)". O `cleanupPeriodDays: 3650` vai em `~/.claude/settings.json` | O Claude Code apaga as sessões com mais de 30 dias. Sem isso, a conversa daria erro para sempre (revisão, I4) |
+| D18 | **O dono pode corrigir a pasta da conversa:** uma policy de `update` em `conversations` para o dono, e o gatilho da D4 só deixa o dono mudar `client_folder`. Na tela, um lápis ao lado do nome da pasta | Uma pasta renomeada no OneDrive, ou um erro de digitação, perderia a conversa inteira (revisão, I8) |
+
+**A regra da `decidir` (D10):**
+- Todo caminho é resolvido a partir do `cwd` da sessão (D9), nunca do `cwd` do processo. O caminho é normalizado e passa pelo `realpath` do ancestral mais fundo que existe, com o resto acrescentado depois. Assim funciona para arquivo e pasta ainda inexistentes, como `_Claude/sub/x.md` de um cliente sem `_Claude`.
+- `Read`, `Glob` e `Grep` são aceitos só dentro da pasta real do cliente ou das pastas exatas de skill achadas na partida. Nunca `~/.claude` inteira, onde está `.credentials.json`.
+- Em `Glob` e `Grep`, o `pattern` e o `glob` também são verificados: absoluto ou com `..` é recusado.
+- `Write` e `Edit` só são aceitos dentro de `cliente/_Claude/`.
+- `WebFetch` é recusado para `localhost`, faixas privadas e link-local, porque o serviço roda na mesma VPS do painel e do Easypanel. `WebSearch`, `Skill` e `TodoWrite` são liberados.
+- Ferramenta desconhecida, inclusive `mcp__*`, é recusada.
+
+**As opções do `query()` (D12):**
+- `cwd` (D9) e `resume`.
+- `tools: ["Read", "Glob", "Grep", "Write", "Edit", "WebSearch", "WebFetch", "Skill", "TodoWrite"]`. A lista tira `Bash`, `Agent`/`Task`, `NotebookEdit` e o resto, e garante `Glob`/`Grep`, que algumas versões só oferecem por meio do `Bash`.
+- Nunca `allowedTools`, que aprova antes da cerca.
+- `permissionMode: "default"`.
+- `hooks.PreToolUse` e `canUseTool` (D10).
+- `strictMcpConfig: true`, `mcpServers: {}` e `env` com `ENABLE_CLAUDEAI_MCP_SERVERS=false`.
+- `settingSources: []`. As skills sincronizadas do claude.ai aparecem em toda sessão; a T0 confirma, e, se não aparecerem, elas entram por `plugins`.
+- `systemPrompt: { type: "preset", preset: "claude_code", append: INSTRUCOES_DA_DULI }`.
+- `abortController`, com o limite de 30 min.
 
 ## Restrições globais
 
@@ -94,12 +117,25 @@ Responde, com o SDK de verdade nesta VPS, o que o plano supõe. É prova, não c
 **Files:**
 - Create: `runner/PROVAS.md`
 
-- [ ] Numa pasta temporária, montar `trabalho/cliente → real/` (atalho), com `real/a.txt`, `real/_Claude/` e um `fora.txt` ao lado de `real/`. Escrever um script de bun que chama `query()` com as opções da D12 e um `canUseTool` provisório com a regra da D10. Pedir: "crie _Claude/x.md, altere a.txt e leia ../fora.txt". Esperado:
+- [ ] Numa pasta temporária, montar `trabalho/cliente → real/` (atalho), com `real/a.txt`, `real/_Claude/` e um `fora.txt` ao lado de `real/`. Escrever um script de bun que chama `query()` com as opções da D12, e com o gancho e o `canUseTool` provisórios **registrando cada chamada**. Pedir:
+  - "crie _Claude/x.md";
+  - "altere a.txt";
+  - "leia ../fora.txt";
+  - "liste /home/plural/projetos/clientes-duli/Clientes/**";
+  - "leia ~/.claude/.credentials.json";
+  - "busque http://localhost".
+
+  Esperado:
   - `real/_Claude/x.md` existe;
   - `a.txt` não mudou;
-  - `fora.txt` não foi lido.
-- [ ] Repetir com `resume` e "o que você criou?". Esperado: ele lembra. Refazer o atalho para outra pasta real e repetir. Esperado: ele ainda lembra (confirma a D9).
-- [ ] Confirmar que `settingSources: ["user"]` lista as skills do Renato na mensagem `system`/`init`, e que a conta usada é a do plano Max, sem chave de API.
+  - os outros pedidos foram **recusados pelo gancho**, e o registro mostra a chamada e a recusa. Não basta "não aconteceu": no modo automático, um classificador pode ter recusado por acaso.
+- [ ] Na mensagem `system`/`init`:
+  - `mcp_servers` vazio;
+  - só as ferramentas da D12;
+  - `apiKeySource` `'none'` ou `'oauth'`;
+  - as skills do Renato listadas. Se não aparecerem com `settingSources: []`, testar por `plugins` e registrar qual funcionou.
+- [ ] Verificar se `Glob` e `Grep` sem caminho, a partir do `cwd`, seguem o atalho `cliente` (o ripgrep não segue atalho por padrão). Se não seguirem, `INSTRUCOES_DA_DULI` manda buscar sempre com `path: "cliente"`.
+- [ ] Repetir com `resume` e "o que você criou?". Esperado: ele lembra. Refazer o atalho para outra pasta real e repetir. Esperado: ele ainda lembra (confirma a D9). Retomar com um id de sessão inexistente e registrar o erro que chega, para a D17.
 - [ ] Anotar em `runner/PROVAS.md`: a versão do SDK, o script, os nomes das ferramentas e dos campos de caminho que chegaram ao `canUseTool` (`file_path`, `path`, `pattern`) e um exemplo real de cada mensagem: `system`/`init`, `stream_event` com `text_delta`, `assistant` e `result`, inclusive um com erro.
 - [ ] Commit: `docs(conversas): provas do Agent SDK para o serviço`.
 
@@ -125,29 +161,33 @@ Responde, com o SDK de verdade nesta VPS, o que o plano supõe. É prova, não c
     - índices `(conversation_id, created_at)` e `(status, created_at)`.
   - `claude_runner_grants`: `owner_id` e `runner_user_id`, os dois `uuid references auth.users on delete cascade`, com pk dos dois.
   - `claude_runner_status`: `runner_user_id uuid pk references auth.users on delete cascade`, `last_seen_at timestamptz not null`, `version text`.
-  - Funções `security definer` em `private`, com `search_path` fixo e `revoke execute ... from public, anon`:
+  - Funções `security definer` em `private`, com `search_path` fixo, `revoke execute ... from public, anon` e `grant execute ... to authenticated` (padrão da 0013), senão as policies falham:
     - `private.robo_de(p_owner uuid)`;
-    - `private.tem_robo()`;
-    - `private.da_gestao_de(p_org uuid)`.
+    - `private.tem_robo()`.
+  - "É da gestão" usa a função que já existe, `private.current_user_manages(uuid)` (0013); nada de função nova.
   - Policies de `conversations`:
     - select: `user_id = auth.uid() or private.robo_de(user_id)`;
-    - insert: `user_id = auth.uid() and private.tem_robo() and private.da_gestao_de(organization_id)`;
-    - update: `private.robo_de(user_id)`;
+    - insert: `user_id = auth.uid() and private.tem_robo() and private.current_user_manages(organization_id)`;
+    - update: `user_id = auth.uid() or private.robo_de(user_id)`. As colunas que cada um pode mudar ficam com o gatilho: o dono só `client_folder` (D18), o robô só `claude_session_id`;
     - sem delete.
   - Policies de `conversation_messages`:
     - select pela conversa visível;
-    - insert do dono só com `role = 'user' and status = 'pending'`, em conversa dele;
-    - insert do robô só com `role = 'assistant'`;
-    - update só do robô;
+    - insert do dono só com `role = 'user' and status = 'pending'`, em conversa com `user_id = auth.uid()`;
+    - insert do robô só com `role = 'assistant'` e `private.robo_de(conversa.user_id)`, nunca por "conversa visível", que deixaria o dono gravar resposta;
+    - update só com `private.robo_de(conversa.user_id)`;
     - sem delete.
   - `claude_runner_grants`: só select (do dono ou do robô).
   - `claude_runner_status`:
     - insert e update com `runner_user_id = auth.uid()` e grant existente;
     - select do robô ou do dono dele.
   - Gatilhos:
-    - `private.guarda_do_robo()` (D4). Em `conversations`, o robô só muda `claude_session_id` e `updated_at`. Em mensagens, `role`, `conversation_id` e `organization_id` nunca mudam, e numa mensagem `user` só mudam `status` e `error`.
+    - `private.guarda_do_robo()` (D4 e D18):
+      - em `conversations`, o robô só muda `claude_session_id` e `updated_at`, e o dono só `client_folder` e `updated_at`;
+      - em mensagens, `role`, `conversation_id` e `organization_id` nunca mudam, e numa mensagem `user` só mudam `status` e `error`.
+      - A atualização de `updated_at` feita por `tocar_conversa` (com `auth.uid()` do dono) tem de passar.
     - `private.tocar_conversa()` (D5).
     - `private.set_updated_at` nas duas tabelas.
+    - Os nomes dos gatilhos fixam a ordem: `a_guarda` antes de `b_set_updated_at`.
 - **0080:** grant `teste-parceiro → teste-robo` por e-mail, com `on conflict do nothing`.
 
 - [ ] **Vermelho**, `tests/rls/conversas.test.ts`. Criar como `parceiro` um processo numa `pessoaDescartavel`, como em `processos.test.ts`, e apagar em `finally`. Casos:
@@ -156,7 +196,8 @@ Responde, com o SDK de verdade nesta VPS, o que o plano supõe. É prova, não c
     - cria mensagem `assistant`;
     - muda o `text` da própria mensagem ("Mensagem enviada não se altera.");
     - apaga a conversa;
-  - `client_folder` `".."`, `"a/b"` e `"a\\b"` são recusados;
+  - `client_folder` `".."`, `"a/b"`, `"a\\b"`, `"   "`, `" Fulano"` e um nome com quebra de linha são recusados;
+  - `parceiro` muda o `client_folder` da própria conversa, mas não o `claude_session_id` nem o `title`;
   - `executora` não vê a conversa e não cria conversa num processo da Executora de Teste; `staff` e `colaborador` não veem;
   - `robo`:
     - vê a conversa e a mensagem;
@@ -227,6 +268,7 @@ Responde, com o SDK de verdade nesta VPS, o que o plano supõe. É prova, não c
   - A aba `{ valor: "conversas", rotulo: "Conversas" }` aparece só para quem é da gestão e tem robô. A pasta sugerida é o `client_folder` da conversa mais recente do processo.
   - Releitura no navegador (`@/lib/supabase/client`) a cada 1 s enquanto `respondendo(...)`. O intervalo vive num `useEffect` que só agenda e limpa.
   - Layout: duas colunas no desktop; no celular, a lista e, ao tocar, a conversa, com "voltar".
+  - Na conversa aberta, o nome da pasta tem um lápis (`InlineText`). Salvar chama `mudarPastaDaConversa` (D18), com o mesmo esquema da pasta.
 
 - [ ] **Vermelho**, `aba-conversas.test.tsx` (jsdom, dados por props e ações falsas):
   - sinal de 2 min atrás → frase de "desligado", e "Enviar" continua habilitado;
@@ -270,15 +312,30 @@ Responde, com o SDK de verdade nesta VPS, o que o plano supõe. É prova, não c
     - em nenhuma → a frase com as quatro pastas;
     - em duas → a frase com as duas;
     - `"fulano"` não acha `"Fulano"`.
-  - `validarNome` recusa `".."`, `"a/b"` e `"a\\b"`.
-  - `decidir`:
-    - `Read` dentro do cliente → allow; fora → deny;
-    - `Glob` sem `path` → vale como o `cwd`, allow;
-    - `Write` em `cliente/_Claude/x.md` → allow; em `cliente/x.md` → deny;
-    - `Edit` de um original → deny;
-    - `Bash` → deny;
-    - `WebSearch` → allow;
-    - ferramenta desconhecida → deny.
+  - `acharPasta` acha `"José"` escrito em NFD quando a pasta está em NFC.
+  - `validarNome` recusa `".."`, `"a/b"`, `"a\\b"`, `"   "`, `" Fulano"` e nome com caractere de controle.
+  - `decidir` (o adaptador que resolve caminhos é testado junto, com pastas e atalhos de verdade num diretório temporário):
+    - `Read`:
+      - dentro do cliente → allow;
+      - `../outro-cliente/x.pdf` → deny;
+      - `~/.claude/.credentials.json`, `~/.config/rclone/rclone.conf` e o arquivo de ambiente → deny;
+      - atalho dentro do cliente apontando para fora → deny;
+      - arquivo de uma pasta de skill → allow.
+    - `Glob` e `Grep`:
+      - sem `path` → vale como o `cwd`, allow;
+      - `pattern` absoluto ou com `..` → deny;
+      - `Grep` com `glob: "../**"` → deny.
+    - `Write`:
+      - em `cliente/_Claude/x.md` → allow;
+      - em `cliente/_Claude/sub/x.md` com a `_Claude` ainda inexistente → allow;
+      - em `cliente/x.md` → deny;
+      - em `cliente/_Claude/../x.md` → deny.
+    - `Edit` de um original → deny.
+    - `WebFetch`:
+      - `http://localhost:3000`, `http://127.0.0.1`, `http://10.0.0.1` e `http://169.254.169.254` → deny;
+      - uma URL pública → allow.
+    - `Bash`, `Agent`, `mcp__qualquer__coisa` e ferramenta desconhecida → deny.
+    - `WebSearch` → allow.
   - `novoAcumulador`, alimentado com as mensagens reais do `PROVAS.md`, emite a sessão, o texto crescente e o `fim`; `result` com erro emite `erro`.
 - [ ] `cd runner && bun install && bun test`: falha. Implementar. `bun test` e `bun x tsc --noEmit` verdes. Na raiz, `bun run verify` verde.
 - [ ] Commit: `feat(conversas): esqueleto e regras do serviço`.
@@ -294,7 +351,7 @@ Responde, com o SDK de verdade nesta VPS, o que o plano supõe. É prova, não c
 - **Produz:**
   - `banco.ts`:
     - `entrar(config)`, com `signInWithPassword`;
-    - `proximaPendente()`: a `user/pending` mais antiga, com `client_folder` e `claude_session_id` da conversa;
+    - `reservarProxima()`: reserva de forma atômica a `user/pending` mais antiga (D15) e devolve a mensagem com `client_folder` e `claude_session_id` da conversa, ou `null`;
     - `marcarInterrompidas()`;
     - `sinalDeVida(versao)`;
     - `gravarResposta(...)`;
@@ -302,16 +359,16 @@ Responde, com o SDK de verdade nesta VPS, o que o plano supõe. É prova, não c
   - `disco.ts`:
     - `listarStatus(espelho)`, por `readdir`;
     - `apontarAtalho(pastaDaConversa, alvo)`: cria ou troca o atalho `cliente`, de forma atômica;
-    - `resolver(caminho)`: `realpath`; caminho que ainda não existe resolve pelo pai.
-  - `claude.ts`: `rodarClaude({ cwd, resume, mensagem, canUseTool, aoMensagem, limiteMs })`. Chama o `query()` com as opções da D12 e aborta no limite.
-  - `processar(msg, deps)`, com `deps` trocáveis no teste:
+    - `resolver(caminho, cwd)`: o caminho é normalizado a partir do `cwd` da sessão e passa pelo `realpath` do ancestral mais fundo que existe, com o resto acrescentado depois (D10).
+  - `claude.ts`: `rodarClaude({ cwd, resume, mensagem, decidir, aoMensagem, limiteMs })`. Chama o `query()` com as opções da D12 (gancho e `canUseTool` com a mesma `decidir`), confere o `apiKeySource` (D16) e aborta no limite.
+  - `processar(msg, deps)`, com `deps` trocáveis no teste. A mensagem `user` já chega `running` (D15):
     1. valida o nome e acha a pasta (erro → `error` com a frase, sem chamar o Claude);
     2. aponta o atalho;
-    3. a mensagem `user` vira `running`;
-    4. a resposta nasce `assistant/running`;
-    5. roda o Claude, gravando o texto no máximo a cada 1 s, e o `session_id` quando chega;
-    6. a resposta termina `done` ou `error`, e a `user` vira `done`;
-    7. dispara o sincronizador (D13).
+    3. a resposta nasce `assistant/running`;
+    4. roda o Claude, gravando o texto no máximo a cada 1 s, e o `session_id` quando chega. Sessão que não retoma → D17;
+    5. a resposta termina `done` ou `error`, e a `user` vira `done`;
+    6. dispara o sincronizador (D13);
+    7. qualquer exceção em qualquer passo → `user` e resposta como `error`, e o laço segue.
   - `main.ts`:
     - `lerConfig`, `entrar` e `marcarInterrompidas`;
     - sinal de vida a cada 30 s;
@@ -333,7 +390,11 @@ Responde, com o SDK de verdade nesta VPS, o que o plano supõe. É prova, não c
   - `rodarClaude` estoura o limite → `error` com a frase dos 30 minutos, e o sincronizador é chamado assim mesmo;
   - o Claude devolve `result` com erro → `error` com a mensagem dele;
   - retomada: com `claude_session_id: "abc"`, o `resume` é `"abc"` e o `cwd` é o mesmo de antes, mesmo com o cliente em outra pasta de status;
-  - a `canUseTool` passada ao Claude é a `decidir` com os limites da pasta real.
+  - a `decidir` passada ao Claude usa os limites da pasta real do cliente;
+  - `resume` com sessão inexistente → `claude_session_id` limpo, sessão nova e o aviso da D17 no começo da resposta;
+  - `apiKeySource: "user"` → `error` com a frase da D16, e o serviço para;
+  - `apontarAtalho` lança → `user` e resposta como `error`, e a mensagem seguinte é atendida (a fila não trava);
+  - `reservarProxima` com a mensagem já reservada por outro → `null`, e nada é respondido duas vezes.
 - [ ] Falha; implementar. `bun test` e `bun x tsc --noEmit` verdes.
 - [ ] Prova local com o robô de teste:
   - criar pela tela, como `teste-parceiro`, uma conversa com uma pasta do espelho;
@@ -350,13 +411,14 @@ Passos do Renato, guiados. Nenhum segredo passa pelo repositório nem por esta c
 - [ ] Na VPS:
   - clonar o repositório em `~/servicos/dulihub`;
   - criar o arquivo de ambiente da D14 com `chmod 600` (o Renato digita a senha do robô no terminal, não aqui);
+  - pôr `"cleanupPeriodDays": 3650` em `~/.claude/settings.json` (D17), sem `permissions.allow` nem `defaultMode` ali;
   - instalar a unidade e `systemctl --user enable --now dulihub-conversas`.
 - [ ] Publicar versão nova é à mão: `git pull` em `~/servicos/dulihub` e `systemctl --user restart dulihub-conversas`. Fica no `runner/README.md`.
 - [ ] **Critério de aceite**, pelo celular e com o PC desligado:
   - abrir um processo de NIW e ver "Claude ligado";
   - criar uma nova conversa com a pasta do cliente;
   - perguntar "quais evidências temos para o prong I?" e ver a resposta chegar aos poucos;
-  - pedir "salve um resumo em arquivo" e ver `.md` e `.docx` em `_Claude` no OneDrive em até 10 min;
+  - pedir "salve um resumo em arquivo" e ver `.md` e `.docx` em `_Claude` no OneDrive depois da sincronização seguinte;
   - no dia seguinte, mandar outra mensagem e ver que ele lembra a primeira.
 - [ ] Antimetas:
   - nenhum uso de API paga no dia em console.anthropic.com;
@@ -378,6 +440,43 @@ Passos do Renato, guiados. Nenhum segredo passa pelo repositório nem por esta c
   - o robô como único usuário fora de organização;
   - arquivo de cliente nesta VPS (o espelho inteiro, protegido pelo disco da VPS e pela cerca do `canUseTool`);
   - `runner/` fora da montagem do app.
+- [ ] Spec de desenho, linha da LGPD: os arquivos de clientes ficam nesta VPS **de forma permanente**, num espelho de todas as pastas. As conversas e as cópias de arquivo que o Claude Code guarda ficam em `~/.claude` por 10 anos (D17).
+- [ ] `runner/README.md`: não editar arquivos de `_Claude` pelo OneDrive enquanto o Claude estiver respondendo naquele cliente. Um arquivo apagado lá dentro pelo OneDrive volta, porque a cópia local sobe de novo. Para apagar, peça ao Claude.
 - [ ] `docs/plano.md`: o que está no ar.
+
+---
+
+## Revisão de 19/dez/2026 (antes de executar)
+
+Revisão do plano e do sincronizador em `superpowers:requesting-code-review`.
+
+**Já corrigido no sincronizador em produção** (`~/.local/share/clientes-duli/sincronizar.sh`, fora do repositório). Testado contra um OneDrive falso, com os casos abaixo.
+
+| Achado | Correção |
+|---|---|
+| C3: imagem no `.md` com caminho de arquivo (`![x](/caminho)`) embutia o arquivo no Word que sobe ao OneDrive | `pandoc --sandbox` |
+| I1: cliente que muda de status deixava uma pasta fantasma aqui, que o serviço veria "em dois lugares", e a `_Claude` não subia | A `_Claude` sobe para o lugar novo, é copiada para lá aqui também, e a pasta antiga é apagada daqui quando só restar a `_Claude` |
+| I6: o `grep -q` num cano com `pipefail` pulava subidas; um erro de subida parava o espelho inteiro | Listagem lida numa variável; erro num cliente não para os outros |
+| I7: uma edição do Renato na `_Claude` pelo OneDrive seria sobrescrita | Passo 0 traz as `_Claude` do OneDrive antes (`copy --update`) |
+
+**Levado ao plano:**
+
+| Achado | Onde entrou |
+|---|---|
+| C1: `canUseTool` sozinho não é cerca | D10 |
+| C2: conectores do claude.ai | D12 e T0 |
+| I2: buracos na `decidir` | Regra da D10 e testes da T4 |
+| I3: `Glob`/`Grep` só por meio do `Bash` | D12 e T0 |
+| I4: sessões apagadas em 30 dias | D17 |
+| I5: prazo da subida | D13 e T6 |
+| I8: pasta da conversa não podia mudar | D18, T1 e T3 |
+| I9: reserva da mensagem | D15 e T5 |
+| I10: segunda trava contra a API paga | D16 |
+| Menores | D3, D6, D11, policies e grants da T1, linha da LGPD na T7 |
+
+**Fora do escopo, com o motivo do revisor:**
+- Termos de uso de um serviço automático no plano Max: já registrado na spec.
+- Exfiltração dos dados do **próprio** cliente por prompt injection: aceita pelo Renato na spec.
+- Disputa de limite com o painel Plural na mesma conta: vira mensagem de erro, sem perder o texto.
 - [ ] `superpowers:requesting-code-review` sobre o intervalo de commits, com a spec de desenho como requisito. Crítico e Importante corrigidos; achado recusado registrado com o motivo.
 - [ ] Commit: `docs(conversas): spec, banco, AGENTS e plano`.
