@@ -280,3 +280,19 @@ Nomes exatos de colunas e funções além dos acima; como a policy limita as
 colunas que o robô pode mudar (gatilho ou `grant` por coluna); o formato
 interno do parser de stream-json; o intervalo exato de releitura na tela; o
 modelo do Claude (o padrão do Claude Code, salvo pedido do Renato).
+
+---
+
+## Atualização de 19/dez/2026 — versão enxuta
+
+O Renato confirmou o objetivo: montar o caso inteiro dentro do DuliHub, sem ir e voltar do Claude desktop. A tela, o banco e o robô ficam como desenhados acima. Muda onde e como o Claude roda:
+
+| Antes | Agora |
+|---|---|
+| Serviço `claude-duli` em container no Easypanel | Serviço `dulihub-conversas` direto na VPS (systemd do usuário), onde o Claude já está logado no plano Max |
+| `rclone` traz a pasta do cliente a cada mensagem e limpa depois de 7 dias | O Claude lê o espelho local do OneDrive (`~/projetos/clientes-duli/Clientes`), que o sincronizador `clientes-duli-sync` atualiza a cada 10 min |
+| O serviço converte para Word e sobe a `_Claude` | O sincronizador faz os dois; o serviço só o dispara ao terminar a resposta |
+| `claude -p` com stream-json | Agent SDK (`query()`), com `canUseTool` restringindo leitura à pasta do cliente e escrita a `_Claude` |
+| Estágio "Trazendo a pasta do cliente…" | Sai: a pasta já está no disco. A tela mostra "Na fila…" e "Respondendo…" |
+
+Consequência aceita: a pasta do cliente pode estar até 10 min atrás do OneDrive. Plano: `docs/superpowers/plans/2026-12-15-conversas-com-o-claude.md`.
