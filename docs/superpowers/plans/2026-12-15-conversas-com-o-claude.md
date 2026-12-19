@@ -443,6 +443,8 @@ Passos do Renato, guiados. Nenhum segredo passa pelo repositório nem por esta c
 - [ ] Spec de desenho, linha da LGPD: os arquivos de clientes ficam nesta VPS **de forma permanente**, num espelho de todas as pastas. As conversas e as cópias de arquivo que o Claude Code guarda ficam em `~/.claude` por 10 anos (D17).
 - [ ] `runner/README.md`: não editar arquivos de `_Claude` pelo OneDrive enquanto o Claude estiver respondendo naquele cliente. Um arquivo apagado lá dentro pelo OneDrive volta, porque a cópia local sobe de novo. Para apagar, peça ao Claude.
 - [ ] `docs/plano.md`: o que está no ar.
+- [ ] `superpowers:requesting-code-review` sobre o intervalo de commits, com a spec de desenho como requisito. Crítico e Importante corrigidos; achado recusado registrado com o motivo.
+- [ ] Commit: `docs(conversas): spec, banco, AGENTS e plano`.
 
 ---
 
@@ -478,5 +480,3 @@ Revisão do plano e do sincronizador em `superpowers:requesting-code-review`.
 - Termos de uso de um serviço automático no plano Max: já registrado na spec.
 - Exfiltração dos dados do **próprio** cliente por prompt injection: aceita pelo Renato na spec.
 - Disputa de limite com o painel Plural na mesma conta: vira mensagem de erro, sem perder o texto.
-- [ ] `superpowers:requesting-code-review` sobre o intervalo de commits, com a spec de desenho como requisito. Crítico e Importante corrigidos; achado recusado registrado com o motivo.
-- [ ] Commit: `docs(conversas): spec, banco, AGENTS e plano`.
