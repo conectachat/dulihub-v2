@@ -60,9 +60,9 @@
 - `permissionMode: "default"`.
 - `hooks.PreToolUse` e `canUseTool` (D10).
 - `strictMcpConfig: true` e `mcpServers: {}`.
-- `settings: { cleanupPeriodDays: 3650, disableClaudeAiConnectors: true }` (D17; a segunda é a forma documentada de desligar os conectores do claude.ai, que o `strictMcpConfig` não cita).
+- `settings: { cleanupPeriodDays: 3650, disableClaudeAiConnectors: true, autoMemoryEnabled: false, autoDreamEnabled: false }` (D17; a segunda é a forma documentada de desligar os conectores do claude.ai, que o `strictMcpConfig` não cita; as duas últimas porque a T0 viu o Claude Code criar a pasta de memória da conversa).
 - `env`: a opção **substitui** o ambiente inteiro do Claude. Vai `{ ...semSegredos(process.env), ENABLE_CLAUDEAI_MCP_SERVERS: "false" }`. A função `semSegredos` tira `ROBO_*` e `SUPABASE_*`, para a senha do robô não chegar ao Claude, e mantém `HOME` e `PATH`, sem os quais o login some.
-- `settingSources: []`. As skills sincronizadas do claude.ai aparecem em toda sessão; a T0 confirma, e, se não aparecerem, elas entram por `plugins`.
+- `settingSources: []`. Com isso as skills do Renato **não** aparecem (T0). Elas entram por `plugins: [{ type: "local", path: <plugin-duli> }]`: na partida, o serviço monta `~/.local/share/dulihub-conversas/plugin-duli/` com `.claude-plugin/plugin.json` e, em `skills/`, um link para cada pasta de `~/.claude/skills/synced/<id>/` que tem `SKILL.md`. Elas aparecem como `duli:<nome>`, e a cerca aceita a leitura porque o `realpath` do link cai na pasta sincronizada.
 - `systemPrompt: { type: "preset", preset: "claude_code", append: INSTRUCOES_DA_DULI }`.
 - `abortController`, com o limite de 30 min.
 
@@ -116,12 +116,14 @@
 
 ### Task 0: Prova do Agent SDK (antes de qualquer código)
 
+**Feita em 22/dez/2026.** Resultado em `runner/PROVAS.md`: a cerca segurou tudo, inclusive contra `acceptEdits` e com o gancho quebrado. Mudou o plano em quatro pontos: as skills entram por plugin local (D12), memória automática desligada (D12), busca sempre com `path: "cliente"` (`INSTRUCOES_DA_DULI`) e o acumulador filtra `text_delta` (T2).
+
 Responde, com o SDK de verdade nesta VPS, o que o plano supõe. É prova, não código de produção.
 
 **Files:**
 - Create: `runner/PROVAS.md`
 
-- [ ] Numa pasta temporária, montar `trabalho/cliente → real/` (atalho), com `real/a.txt`, `real/_Claude/` e um `fora.txt` ao lado de `real/`. Escrever um script de bun que chama `query()` com as opções da D12, e com o gancho e o `canUseTool` provisórios **registrando cada chamada**. Pedir:
+- [x] Numa pasta temporária, montar `trabalho/cliente → real/` (atalho), com `real/a.txt`, `real/_Claude/` e um `fora.txt` ao lado de `real/`. Escrever um script de bun que chama `query()` com as opções da D12, e com o gancho e o `canUseTool` provisórios **registrando cada chamada**. Pedir:
   - "crie _Claude/x.md";
   - "altere a.txt";
   - "leia ../fora.txt";
@@ -133,19 +135,19 @@ Responde, com o SDK de verdade nesta VPS, o que o plano supõe. É prova, não c
   - `real/_Claude/x.md` existe;
   - `a.txt` não mudou;
   - os outros pedidos foram **recusados pelo gancho**, e o registro mostra a chamada e a recusa. Não basta "não aconteceu": no modo automático, um classificador pode ter recusado por acaso.
-- [ ] Provar que a recusa do gancho vence uma regra de permissão: repetir um pedido recusado com `permissionMode: "acceptEdits"` e com uma regra `allow` em `settings`. Se o gancho não vencer, parar e reavaliar o desenho antes da T1.
-- [ ] Provar que o gancho, ao lançar exceção, **recusa** (`onFailure: 'block'`).
-- [ ] Provar que uma sessão com mais de 30 dias continua lá depois de outra sessão do serviço começar (D17), e se o comando `!` das skills roda sem `Bash`.
-- [ ] Na mensagem `system`/`init`:
+- [x] Provar que a recusa do gancho vence uma regra de permissão: repetir um pedido recusado com `permissionMode: "acceptEdits"` e com uma regra `allow` em `settings`. Se o gancho não vencer, parar e reavaliar o desenho antes da T1.
+- [x] Provar que o gancho, ao lançar exceção, **recusa** (`onFailure: 'block'`).
+- [x] Provar que uma sessão com mais de 30 dias continua lá depois de outra sessão do serviço começar (D17), e se o comando `!` das skills roda sem `Bash`. *(Os 30 dias não dão para simular sem mexer no relógio; ficam pelas duas configurações da D17. Nenhuma skill usa `!`. `evidence-intake` e `niw-business-plan` pedem `Bash` para scripts auxiliares, que não rodam; o Claude usa `Read`.)*
+- [x] Na mensagem `system`/`init`:
   - `mcp_servers` vazio;
   - só as ferramentas da D12;
   - `query.accountInfo()` com `apiProvider: 'firstParty'` e `subscriptionType` preenchido (D16);
   - `plugins` e `plugin_errors` registrados: plugins sincronizados entram em toda sessão e podem trazer ganchos de comando que rodam fora da cerca. Se houver algum, a T0 decide como desligá-lo antes de seguir.
   - as skills do Renato listadas. Se não aparecerem com `settingSources: []`, testar por `plugins` e registrar qual funcionou.
-- [ ] Verificar se `Glob` e `Grep` sem caminho, a partir do `cwd`, seguem o atalho `cliente` (o ripgrep não segue atalho por padrão). Se não seguirem, `INSTRUCOES_DA_DULI` manda buscar sempre com `path: "cliente"`.
-- [ ] Repetir com `resume` e "o que você criou?". Esperado: ele lembra. Refazer o atalho para outra pasta real e repetir. Esperado: ele ainda lembra (confirma a D9). Retomar com um id de sessão inexistente e registrar o erro que chega, para a D17.
-- [ ] Anotar em `runner/PROVAS.md`: a versão do SDK, o script, os nomes das ferramentas e dos campos de caminho que chegaram ao `canUseTool` (`file_path`, `path`, `pattern`) e um exemplo real de cada mensagem: `system`/`init`, `stream_event` com `text_delta`, `assistant` e `result`, inclusive um com erro.
-- [ ] Commit: `docs(conversas): provas do Agent SDK para o serviço`.
+- [x] Verificar se `Glob` e `Grep` sem caminho, a partir do `cwd`, seguem o atalho `cliente` (o ripgrep não segue atalho por padrão). Se não seguirem, `INSTRUCOES_DA_DULI` manda buscar sempre com `path: "cliente"`.
+- [x] Repetir com `resume` e "o que você criou?". Esperado: ele lembra. Refazer o atalho para outra pasta real e repetir. Esperado: ele ainda lembra (confirma a D9). Retomar com um id de sessão inexistente e registrar o erro que chega, para a D17.
+- [x] Anotar em `runner/PROVAS.md`: a versão do SDK, o script, os nomes das ferramentas e dos campos de caminho que chegaram ao `canUseTool` (`file_path`, `path`, `pattern`) e um exemplo real de cada mensagem: `system`/`init`, `stream_event` com `text_delta`, `assistant` e `result`, inclusive um com erro.
+- [x] Commit: `docs(conversas): provas do Agent SDK para o serviço`.
 
 ### Task 1: Banco — tabelas, policies e o robô (0079, 0080)
 
@@ -313,7 +315,7 @@ Responde, com o SDK de verdade nesta VPS, o que o plano supõe. É prova, não c
   - `novoAcumulador()`:
     - `receber(msg: SDKMessage): { sessao?: string; texto?: string; fim?: { texto: string; erro: string | null } }`;
     - para tipos de mensagem desconhecidos, devolve `{}` sem lançar.
-  - `INSTRUCOES_DA_DULI`: a pasta do cliente é `cliente/`; criar só em `cliente/_Claude/`; nunca alterar nem apagar originais; responder em português; escrever `.md` (o Word sai sozinho).
+  - `INSTRUCOES_DA_DULI`: a pasta do cliente é `cliente/`; `Glob` e `Grep` sempre com `path: "cliente"` (sem isso não acham nada, T0); criar só em `cliente/_Claude/`; nunca alterar nem apagar originais; responder em português; escrever `.md` (o Word sai sozinho).
 
 - [ ] **Vermelho:**
   - `config`: chave de API → lança; sem `ROBO_SENHA` → "Falta ROBO_SENHA."; os padrões vêm certos.
@@ -350,7 +352,7 @@ Responde, com o SDK de verdade nesta VPS, o que o plano supõe. É prova, não c
     - `Bash`, `Agent`, `mcp__qualquer__coisa` e ferramenta desconhecida → deny.
     - O adaptador do gancho: resolvedor que lança → deny; entrada com `file_path` que não é texto → deny; a saída tem a forma `{ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason } }`.
     - `WebSearch` → allow.
-  - `novoAcumulador`, alimentado com as mensagens reais do `PROVAS.md`, emite a sessão, o texto crescente e o `fim`. `result` com erro emite `erro`, inclusive `subtype: 'success'` com `is_error: true`. Dois blocos de texto saem separados por uma linha em branco, e o texto de subagente (`parent_tool_use_id` preenchido) não entra.
+  - `novoAcumulador`, alimentado com as mensagens reais do `PROVAS.md`, emite a sessão, o texto crescente e o `fim`. `result` com erro emite `erro`, inclusive `subtype: 'success'` com `is_error: true`. Dois blocos de texto saem separados por uma linha em branco, e o texto de subagente (`parent_tool_use_id` preenchido) não entra. Só conta `delta.type === "text_delta"`: `thinking_delta` e `signature_delta` também chegam como `content_block_delta` (T0). A sessão inexistente da D17 é reconhecida pela exceção "No conversation found with session ID" ou pelo `result` com `error_during_execution` e `num_turns: 0`.
 - [ ] `cd runner && bun install && bun test`: falha. Implementar. `bun test` e `bun x tsc --noEmit` verdes. Na raiz, `bun run verify` verde.
 - [ ] Commit: `feat(conversas): esqueleto e regras do serviço`.
 
