@@ -151,12 +151,14 @@ Responde, com o SDK de verdade nesta VPS, o que o plano supõe. É prova, não c
 
 ### Task 1: Banco — tabelas, policies e o robô (0079, 0080)
 
+**Feita em 22/dez/2026.** A suíte `tests/rls` roda no CI (não há `.env.local` nesta máquina); a verificação local foi por simulação no banco (`set local role authenticated` + `request.jwt.claims` de cada conta, numa transação desfeita), com todos os casos abaixo conferidos. A 0080 não ligou nada em produção porque o `profiles.email` da `teste-robo` ficou com o e-mail antigo (`robo@…`); a **0081** liga pelo e-mail de `auth.users`.
+
 **Pré-requisito do Renato (antes do vermelho):**
 - criar `teste-robo@duliconsulting.com` em Authentication → Users, com Auto Confirm;
 - pôr `RLS_SENHA_ROBO` no `.env.local` e nos segredos do GitHub.
 
 **Files:**
-- Create: `supabase/migrations/0079_conversas.sql`, `supabase/migrations/0080_fixture_robo_de_teste.sql`, `tests/rls/conversas.test.ts`
+- Create: `supabase/migrations/0079_conversas.sql`, `supabase/migrations/0080_fixture_robo_de_teste.sql`, `supabase/migrations/0081_fixture_robo_por_auth_users.sql`, `tests/rls/conversas.test.ts`
 - Modify: `tests/contas.ts` (papel `robo`), `tests/rls/README.md` (sexta conta), `.github/workflows/ci.yml` (`RLS_SENHA_ROBO`), `src/lib/supabase/database.types.ts` (regenerado)
 
 **Interfaces:**
@@ -200,7 +202,7 @@ Responde, com o SDK de verdade nesta VPS, o que o plano supõe. É prova, não c
     - Os nomes dos gatilhos fixam a ordem: `a_guarda` antes de `b_set_updated_at`.
 - **0080:** grant `teste-parceiro → teste-robo` por e-mail, com `on conflict do nothing`.
 
-- [ ] **Vermelho**, `tests/rls/conversas.test.ts`. Criar como `parceiro` um processo numa `pessoaDescartavel`, como em `processos.test.ts`, e apagar em `finally`. Casos:
+- [x] **Vermelho**, `tests/rls/conversas.test.ts`. Criar como `parceiro` um processo numa `pessoaDescartavel`, como em `processos.test.ts`, e apagar em `finally`. Casos:
   - `parceiro` cria conversa (`client_folder: "Fulano de Tal"`) e mensagem `user`/`pending`, e lê as duas;
   - `parceiro` **não**:
     - cria mensagem `assistant`;
@@ -220,16 +222,16 @@ Responde, com o SDK de verdade nesta VPS, o que o plano supõe. É prova, não c
   - `parceiro` lê o `claude_runner_status` do robô dele; `colaborador` não;
   - mensagem nova muda o `updated_at` da conversa;
   - `criar_conversa` cria as duas linhas; com a mensagem recusada (texto vazio), não sobra conversa.
-- [ ] `bun x vitest run tests/rls/conversas.test.ts --no-file-parallelism`. Esperado: falha (`conversations` não existe).
-- [ ] **Código:** a 0079 com comentário no topo, cobrindo:
+- [x] `bun x vitest run tests/rls/conversas.test.ts --no-file-parallelism`. Esperado: falha (`conversations` não existe).
+- [x] **Código:** a 0079 com comentário no topo, cobrindo:
   - robô sem organização;
   - grants sem `organization_id`, uma exceção como `profiles`;
   - `client_folder` na conversa, para o robô nunca ler `projects`;
   - gatilho no lugar de grant por coluna.
   Depois a 0080. Aplicar as duas pelo conector e regenerar os tipos.
-- [ ] Rodar de novo. Esperado: verde. `bun run verify` verde.
-- [ ] `get_advisors` (security): nenhum aviso novo além dos três `definer` de `anon` conhecidos.
-- [ ] Commit: `feat(conversas): tabelas, policies e o robô (0079, 0080)`.
+- [x] Rodar de novo. Esperado: verde. `bun run verify` verde.
+- [x] `get_advisors` (security): nenhum aviso novo além dos três `definer` de `anon` conhecidos.
+- [x] Commit: `feat(conversas): tabelas, policies e o robô (0079, 0080)`.
 
 ### Task 2: Regras puras e validação da aba
 

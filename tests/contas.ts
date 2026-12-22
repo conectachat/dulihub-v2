@@ -14,6 +14,8 @@ export const EMAILS = {
   staff: "teste-staff@duliconsulting.com",
   /** `admin` da `executora-teste` e `staff` da `parceiro-teste` (0069). */
   executora: "teste-executora@duliconsulting.com",
+  /** Robô das conversas (0079): sem organização, autorizado pela `teste-parceiro` (0080). */
+  robo: "teste-robo@duliconsulting.com",
 } as const;
 
 export type Papel = keyof typeof EMAILS;
@@ -24,6 +26,7 @@ export const SENHAS: Record<Papel, string> = {
   cliente: "RLS_SENHA_CLIENTE",
   staff: "RLS_SENHA_STAFF",
   executora: "RLS_SENHA_EXECUTORA",
+  robo: "RLS_SENHA_ROBO",
 };
 
 /**
