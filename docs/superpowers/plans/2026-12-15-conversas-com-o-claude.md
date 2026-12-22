@@ -399,7 +399,7 @@ Responde, com o SDK de verdade nesta VPS, o que o plano supõe. É prova, não c
     - `Restart=always`;
     - `WantedBy=default.target`.
 
-- [ ] **Vermelho**, `processar.test.ts`, com dependências falsas que registram a ordem das chamadas:
+- [x] **Vermelho**, `processar.test.ts`, com dependências falsas que registram a ordem das chamadas:
   - caminho feliz:
     - `user` → `running`;
     - resposta `running` com o texto crescente e depois `done`;
@@ -415,13 +415,13 @@ Responde, com o SDK de verdade nesta VPS, o que o plano supõe. É prova, não c
   - `env` passado ao Claude sem `ROBO_SENHA` nem `SUPABASE_*`, e com `HOME` e `PATH`;
   - `apontarAtalho` lança → `user` e resposta como `error`, e a mensagem seguinte é atendida (a fila não trava);
   - `reservarProxima` com a mensagem já reservada por outro → `null`, e nada é respondido duas vezes.
-- [ ] Falha; implementar. `bun test` e `bun x tsc --noEmit` verdes.
-- [ ] Prova local com o robô de teste:
+- [x] Falha; implementar. `bun test` e `bun x tsc --noEmit` verdes. (Ajustes à realidade: o `resolver` ficou em `cerca.ts`, da T4, e o `disco.ts` tem só `listarStatus`, `conteudoDe` e `apontarAtalho`; a montagem do plugin da D12 nasceu em `plugin.ts`, com teste; o `rodarClaude` recebe os `limites` e monta a cerca com `criarCerca`, e confere o `accountInfo()` (D16), não o `apiKeySource`; `banco.test.ts` e `claude.test.ts` cobrem a reserva da D15, as colunas de cada escrita e as opções da D12, com cliente e `query()` falsos. Erro de pergunta sem resposta vai na própria pergunta; com resposta, a frase fica só na resposta, para não aparecer duas vezes. O serviço sai com 78 quando não deve voltar sozinho, e a unidade tem `RestartPreventExitStatus=78` e `KillMode=mixed`, para o `SIGTERM` não matar o Claude antes dos 25 s.)
+- [ ] Prova local com o robô de teste *(fica para a T6, com o robô de produção: a senha do robô de teste não está nesta máquina, só nos segredos do GitHub)*:
   - criar pela tela, como `teste-parceiro`, uma conversa com uma pasta do espelho;
   - rodar `bun src/main.ts`;
   - esperado: a resposta aparece aos poucos, e `_Claude/*.md` e `.docx` chegam ao OneDrive depois do sincronizador;
   - matar o serviço no meio e subir de novo; esperado: "Resposta interrompida — envie de novo."
-- [ ] Commit: `feat(conversas): serviço responde as conversas`.
+- [x] Commit: `feat(conversas): serviço responde as conversas`.
 
 ### Task 6: Ligar e provar o critério de aceite
 
