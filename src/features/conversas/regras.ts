@@ -1,4 +1,5 @@
 import type { Tables } from "@/lib/supabase/database.types";
+import type { ActionState } from "@/lib/action-state";
 
 /**
  * Regras da aba Conversas, puras e testadas sem banco.
@@ -14,6 +15,12 @@ export const TAMANHO_DO_TITULO = 60;
 export type Mensagem = Pick<
   Tables<"conversation_messages">,
   "id" | "role" | "text" | "status" | "error" | "created_at"
+>;
+
+/** O que a lista de conversas precisa de cada uma. */
+export type Conversa = Pick<
+  Tables<"conversations">,
+  "id" | "title" | "client_folder" | "updated_at"
 >;
 
 export function claudeLigado(ultimoSinal: string | null, agora: Date): boolean {
@@ -43,3 +50,18 @@ export function andamento(mensagens: Mensagem[]): Andamento {
 export function respondendo(mensagens: Mensagem[]): boolean {
   return andamento(mensagens) !== "livre";
 }
+
+/**
+ * O que `criarConversa` devolve: além do estado de sempre, o id da conversa
+ * nova, para a tela abri-la (no celular, sem isso, a pessoa voltaria à lista).
+ * Mora aqui e não em `actions.ts`: um módulo `"use server"` só exporta funções.
+ */
+export type EstadoDaNovaConversa = ActionState & { conversaId?: string };
+
+/** As frases da tela, exatas como no plano — o teste confere cada uma. */
+export const CLAUDE_LIGADO = "Claude ligado";
+export const CLAUDE_DESLIGADO =
+  "Claude desligado — a mensagem fica guardada e será respondida quando ele voltar.";
+export const NA_FILA = "Na fila…";
+export const RESPONDENDO = "Respondendo…";
+export const SEM_INTERNET = "Conversas precisam de internet.";

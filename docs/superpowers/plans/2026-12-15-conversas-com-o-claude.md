@@ -285,16 +285,16 @@ Responde, com o SDK de verdade nesta VPS, o que o plano supõe. É prova, não c
   - Layout: duas colunas no desktop; no celular, a lista e, ao tocar, a conversa, com "voltar".
   - Na conversa aberta, o nome da pasta tem um lápis (`InlineText`). Salvar chama `mudarPastaDaConversa` (D18), com o mesmo esquema da pasta.
 
-- [ ] **Vermelho**, `aba-conversas.test.tsx` (jsdom, dados por props e ações falsas):
+- [x] **Vermelho**, `aba-conversas.test.tsx` (jsdom, dados por props e ações falsas):
   - sinal de 2 min atrás → frase de "desligado", e "Enviar" continua habilitado;
   - `user/pending` → "Na fila…" e "Enviar" desabilitado; `assistant/running` → "Respondendo…";
   - mensagem `error` mostra o `error` dentro dela;
   - `navigator.onLine = false` → "Enviar" desabilitado e "Conversas precisam de internet.";
   - "+ Nova conversa" abre o diálogo com a pasta sugerida já preenchida;
   - sem conversas → `EmptyState`.
-- [ ] Falha; implementar; `bun run verify` e `bun run build` verdes.
-- [ ] Fumaça: `/projetos/<id>` continua `200` para a `teste-colaborador`, sem a aba.
-- [ ] Commit: `feat(conversas): aba Conversas no processo`.
+- [x] Falha; implementar; `bun run verify` e `bun run build` verdes. (Sem `test:rls`, que precisa do `.env.local` e não roda nesta máquina; a T3 não mexe em banco.)
+- [ ] Fumaça: `/projetos/<id>` continua `200` para a `teste-colaborador`, sem a aba. (Roda no CI: precisa de servidor e das contas de teste.)
+- [x] Commit: `feat(conversas): aba Conversas no processo`.
 
 ### Task 4: Esqueleto e peças puras do serviço
 
