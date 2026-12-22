@@ -7,7 +7,7 @@ policy.
 
 ## Uma vez, na máquina
 
-Os cinco usuários existem em Authentication → Users do projeto Supabase, criados
+Os seis usuários existem em Authentication → Users do projeto Supabase, criados
 com **Auto Confirm User** marcado:
 
 | Email | Papel na fixture |
@@ -17,9 +17,12 @@ com **Auto Confirm User** marcado:
 | `teste-cliente@duliconsulting.com` | cliente do portal, sem associação |
 | `teste-staff@duliconsulting.com` | `staff` de "Parceiro de Teste" |
 | `teste-executora@duliconsulting.com` | `admin` de "Executora de Teste" e `staff` de "Parceiro de Teste" |
+| `teste-robo@duliconsulting.com` | robô das conversas, sem associação; autorizado pela `teste-parceiro` |
 
 Depois de criados, aplicar `supabase/migrations/0015_fixture_de_teste.sql`,
-`0039_fixture_staff_de_teste.sql` e `0069_fixture_executora_de_teste.sql` —
+`0039_fixture_staff_de_teste.sql`, `0069_fixture_executora_de_teste.sql` e
+`0080_fixture_robo_de_teste.sql` (com a `0081`, que liga pelo e-mail de
+`auth.users`) —
 elas ligam as associações por email e são idempotentes, então rodar de novo
 não duplica nada.
 
@@ -31,6 +34,10 @@ precisa enxergar só a própria organização (`espelho.test.ts`), e a
 CRM dela quebraria em silêncio. Pelo mesmo motivo, o CRM da `teste-executora`
 não serve para conferir nada — ela é membro de duas organizações de teste.
 
+A `teste-robo` (0080) faz o papel do serviço das conversas com o Claude: não
+tem organização nenhuma, como o robô de produção, e enxerga só as conversas da
+`teste-parceiro`, que a autorizou em `claude_runner_grants`.
+
 As senhas vão no `.env.local`, que o `git` ignora:
 
 ```
@@ -39,6 +46,7 @@ RLS_SENHA_COLABORADOR=...
 RLS_SENHA_CLIENTE=...
 RLS_SENHA_STAFF=...
 RLS_SENHA_EXECUTORA=...
+RLS_SENHA_ROBO=...
 ```
 
 ## Rodar

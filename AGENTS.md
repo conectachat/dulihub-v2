@@ -60,6 +60,14 @@ cliente de navegador, com a sessão de quem clica e a RLS decidindo, só com
 internet ("Anexos precisam de internet."). O banco confere o caminho contra a
 parcela real e recusa apagar parcela ou cobrança que ainda tem anexo (0048).
 
+**Exceção registrada: Conversas lê do servidor** (aba do processo, entrega
+Conversas, `features/conversas/`). Tela nova que não nasce migrada: lê do
+servidor e grava por Server Action, sem espelho, só com internet ("Conversas
+precisam de internet."), porque a conversa depende do serviço da VPS e não faz
+sentido offline. Enquanto o Claude responde, a tela relê a conversa a cada
+~1 s pelo cliente de navegador, com a sessão de quem olha e a RLS decidindo.
+A aba só aparece para quem é da gestão da organização do processo e tem robô.
+
 **`getUser()`, nunca `getSession()`** para decidir permissão. `getSession()`
 apenas lê o cookie, que o cliente pode forjar. `getUser()` revalida no servidor.
 A exceção é `src/lib/local/usuario.ts`, que usa `getSession` para saber **qual
@@ -215,6 +223,7 @@ telas incomoda; em trinta, ninguém consegue mais mudar nada.
 | A forma de pagamento como o cliente vê (a prévia do envio e a ficha pública) | `FormaDePagamentoDoCliente` (`@/components/forma-de-pagamento-do-cliente`), com `formaParaOCliente` e `valorComConversao` (`@/lib/forma-do-cliente`) — o mesmo formato de `private.copia_da_forma`; a prévia e a ficha não podem divergir |
 | Enviar arquivo do navegador ao depósito e registrar | `enviarERegistrar`, `arquivoAceito`, `limparNome` (`@/lib/arquivos`) — registro recusado remove o objeto |
 | Abrir ou baixar por URL assinada | `abrirEmNovaAba` / `baixar` (`@/lib/abrir`) — a aba abre no clique; `window.open` depois de um `await` o Safari do iPhone bloqueia |
+| Saber se há rede, para travar o que precisa de internet | `useComInternet` (`@/lib/use-com-internet`) — `useSyncExternalStore` sobre `online`/`offline`, nunca `navigator.onLine` lido num efeito |
 
 Falta um? Extraia para `src/components/` na segunda cópia, não na terceira.
 
