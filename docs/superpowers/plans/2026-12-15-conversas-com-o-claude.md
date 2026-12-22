@@ -320,7 +320,7 @@ Responde, com o SDK de verdade nesta VPS, o que o plano supõe. É prova, não c
     - para tipos de mensagem desconhecidos, devolve `{}` sem lançar.
   - `INSTRUCOES_DA_DULI`: a pasta do cliente é `cliente/`; `Glob` e `Grep` sempre com `path: "cliente"` (sem isso não acham nada, T0); criar só em `cliente/_Claude/`; nunca alterar nem apagar originais; responder em português; escrever `.md` (o Word sai sozinho).
 
-- [ ] **Vermelho:**
+- [x] **Vermelho:**
   - `config`: chave de API → lança; sem `ROBO_SENHA` → "Falta ROBO_SENHA."; os padrões vêm certos.
   - `acharPasta`:
     - nome em uma pasta → `"1. Em Andamento/Fulano"`;
@@ -356,8 +356,8 @@ Responde, com o SDK de verdade nesta VPS, o que o plano supõe. É prova, não c
     - O adaptador do gancho: resolvedor que lança → deny; entrada com `file_path` que não é texto → deny; a saída tem a forma `{ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason } }`.
     - `WebSearch` → allow.
   - `novoAcumulador`, alimentado com as mensagens reais do `PROVAS.md`, emite a sessão, o texto crescente e o `fim`. `result` com erro emite `erro`, inclusive `subtype: 'success'` com `is_error: true`. Dois blocos de texto saem separados por uma linha em branco, e o texto de subagente (`parent_tool_use_id` preenchido) não entra. Só conta `delta.type === "text_delta"`: `thinking_delta` e `signature_delta` também chegam como `content_block_delta` (T0). A sessão inexistente da D17 é reconhecida pela exceção "No conversation found with session ID" ou pelo `result` com `error_during_execution` e `num_turns: 0`.
-- [ ] `cd runner && bun install && bun test`: falha. Implementar. `bun test` e `bun x tsc --noEmit` verdes. Na raiz, `bun run verify` verde.
-- [ ] Commit: `feat(conversas): esqueleto e regras do serviço`.
+- [x] `cd runner && bun install && bun test`: falha. Implementar. `bun test` e `bun x tsc --noEmit` verdes. Na raiz, `bun run verify` verde. (Na T4: na raiz rodaram tipos, lint e `bun run test`; o `test:rls` fica para o CI, porque a T4 não mexe em banco. Ajustes à realidade: o `resolver` e o adaptador `criarCerca`/`montarLimites` nasceram em `cerca.ts`, já que o teste deles é desta tarefa; o `acharPasta` recebe um terceiro argumento, `conteudoDe`, para a D19 sem listar todas as pastas; `ehSessaoInexistente` e `semSegredos` saíram como funções puras para a T5 usar.)
+- [x] Commit: `feat(conversas): esqueleto e regras do serviço`.
 
 ### Task 5: O serviço respondendo
 
