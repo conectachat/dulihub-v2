@@ -250,14 +250,15 @@ Responde, com o SDK de verdade nesta VPS, o que o plano supõe. É prova, não c
     - `pasta`: regra da D6, com "Informe o nome da pasta do cliente." e "O nome da pasta não pode ter barra nem ser “.” ou “..”.";
     - `mensagem`: de 1 a 20 000 caracteres.
   - `esquemaMensagem`: `conversaId` e `mensagem`.
+  - `esquemaPasta`, exportado para o lápis da D18. Além das duas frases, "O nome da pasta não pode ter quebra de linha." e "O nome da pasta pode ter no máximo 200 caracteres."; o nome sai aparado e em NFC.
 
-- [ ] **Vermelho:**
+- [x] **Vermelho:**
   - `claudeLigado`: sinal de 89 s → `true`; 91 s → `false`; `null` → `false`.
   - `tituloDaConversa("  quais   evidências\ntemos? ")` → `"quais evidências temos?"`; um texto de 80 letras → 60 letras + "…".
   - `andamento`: `user/pending` → `"na-fila"`; `assistant/running` → `"respondendo"`; tudo `done` ou `error` → `"livre"`.
   - O esquema recusa `".."`, `"a/b"`, `"   "` e mensagem vazia, e aceita `"Fulano de Tal"` com o nome aparado.
-- [ ] `bun x vitest run src/features/conversas/`. Esperado: falha. Implementar. Esperado: verde.
-- [ ] Commit: `feat(conversas): regras e validação da aba`.
+- [x] `bun x vitest run src/features/conversas/`. Esperado: falha. Implementar. Esperado: verde.
+- [x] Commit: `feat(conversas): regras e validação da aba`.
 
 ### Task 3: Aba Conversas na tela do processo
 
