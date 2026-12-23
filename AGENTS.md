@@ -202,7 +202,7 @@ telas incomoda; em trinta, ninguém consegue mais mudar nada.
 | Revalidar depois de gravar algo da pessoa | `revalidarPessoa` (`@/lib/revalidar`) — as duas listas e os dois perfis |
 | Copiar telefone, e-mail ou link, com "Copiado" | `CopiarTexto` |
 | Abas com a aberta na URL (`?aba=`) | `AbasNaUrl` — troca por `history.replaceState`, sem refazer a página |
-| Busca de lista guardada na URL (`?q=`) | `BuscaNaUrl` — buscar de novo volta para a primeira página |
+| Busca de lista guardada na URL (`?q=`), com filtro de escolha única ao lado | `BuscaNaUrl` (prop `filtro`; filtro fora dela perde a corrida com a digitação quando o servidor demora) — buscar de novo volta para a primeira página |
 | Lista paginada com o total ("Mostrando 51–72 de 72") | `POR_PAGINA`, `paginaPedida`, `contagemDaLista` (`@/lib/paginacao`) — nunca cortar em silêncio |
 | Comparar ou limpar texto sem acento | `semAcento` (`@/lib/texto`) |
 | Dono e participantes (cliente, negócio) | `CampoDoDono` / `CampoDosParticipantes` (`@/components/dono-e-participantes`) e `diferencaDeParticipantes` (`@/lib/participantes`) — o dono atual fica na lista mesmo fora da equipe visível |

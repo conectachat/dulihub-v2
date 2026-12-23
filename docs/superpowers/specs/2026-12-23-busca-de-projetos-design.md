@@ -23,9 +23,14 @@ percorre a lista inteira.
 - Botões de status (`?status=`): Todos, Em andamento, Protocolado, Aprovado,
   Negado, Encerrado; um por vez. Status desconhecido na URL vale como Todos.
 - Total acima da lista; vazio próprio com "Limpar filtros".
-- `BuscaNaUrl` passa a usar o endereço atual ao gravar: clicar num filtro
-  durante a espera da digitação fazia a busca apagar o filtro. Vale também
-  para Contatos.
+- O filtro mora dentro de `BuscaNaUrl` (prop `filtro`), e cada navegação parte
+  do último endereço pedido, não do que está na barra: a URL só muda quando o
+  servidor responde, e digitar e clicar antes disso perdia um dos dois
+  (achado da revisão).
+- Letras digitadas enquanto a página carrega não somem mais. Vale também para
+  Contatos, Clientes e CRM › Encerradas, que usam o mesmo campo.
+- Ativos/Excluídos em Contatos segue fora do componente: com o servidor lento,
+  digitar logo depois de clicar ali ainda pode desfazer o clique.
 
 ## Fora
 

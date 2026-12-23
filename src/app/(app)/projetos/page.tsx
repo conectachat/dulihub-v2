@@ -14,14 +14,24 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { listarProcessos } from "@/features/projects/queries";
+import { STATUS_DO_PROCESSO } from "@/features/projects/schema";
 import { filtrarProcessos, filtroPedido } from "@/features/projects/regras";
 import { formatarDia, hojeEmSaoPaulo } from "@/lib/formatar";
 import { contagemDaLista } from "@/lib/paginacao";
 import { enderecoDaPessoa } from "@/lib/pessoa";
 
-import { BarraDeProgresso, FiltroDeStatus, SeloDoStatus } from "./partes";
+import { BarraDeProgresso, SeloDoStatus } from "./partes";
 
 export const metadata = { title: "Projetos — Duli Hub" };
+
+const FILTRO_DE_STATUS = {
+  chave: "status",
+  rotulo: "Filtrar por status",
+  opcoes: [
+    { valor: "", nome: "Todos" },
+    ...Object.entries(STATUS_DO_PROCESSO).map(([valor, nome]) => ({ valor, nome })),
+  ],
+};
 
 /**
  * A lista de processos, com busca e filtro de status na URL (PRO-6). A lista
@@ -53,10 +63,11 @@ export default async function ProjetosPage({
       />
 
       {!error && todos.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-3">
-          <BuscaNaUrl placeholder="Buscar por cliente ou processo..." rotulo="Buscar processos" />
-          <FiltroDeStatus {...filtro} />
-        </div>
+        <BuscaNaUrl
+          placeholder="Buscar por cliente ou processo..."
+          rotulo="Buscar processos"
+          filtro={FILTRO_DE_STATUS}
+        />
       ) : null}
 
       {error ? (
