@@ -365,13 +365,24 @@ Dúvidas que bloqueiam este módulo estão em §10 (Q1, Q2, Q4 e Q14; a Q3 foi d
 | PRO-3 | Documentos: pastas, envio, ver, aprovar, recusar com motivo, resolver | P0 | 🟡 — excluir pasta apaga os arquivos antes (I9) |
 | PRO-4 | Observações em editor colaborativo | P0 | 🟡 — a compactação pode perder texto em edição simultânea (I22) |
 | PRO-5 | Campos do USCIS: recibo, priority date, RFE recebida, prazo, resposta enviada, decisão | P0 | ✅ |
-| PRO-6 | Busca e filtro na lista de processos | P1 | ⬜ |
+| PRO-6 | Busca (cliente ou título) e filtro de status na lista de processos. Critério de aceite abaixo *(23/dez)* | P1 | ✅ |
 | PRO-7 | Responsável por etapa | P1 | ⬜ |
 | PRO-8 | Lista de evidências (documento do caso, no mesmo editor das Observações) | P1 | ⬜ |
 | PRO-9 | Fila única de documentos esperando revisão, de todos os processos | P1 | ⬜ (vira P0 com o portal) |
 | PRO-10 | Etapa-mãe concluída sozinha quando todas as filhas concluem | P2 | ⬜ |
 | PRO-11 | Link do Google Drive do caso | P2 | ⬜ |
 | PRO-12 | **Processo nunca é apagado**, por ninguém (o banco recusa; exceção só na organização de teste). Desistência = encerrado (17/nov). *Entrega 3 (19/nov): a policy de `projects` perde o delete e um gatilho recusa o delete direto; só a cascata da pessoa passa (0051)* | P0 | ✅ |
+
+Critério de aceite do PRO-6 (desenho em `docs/superpowers/specs/2026-12-23-busca-de-projetos-design.md`):
+
+- "jose" acha o processo do cliente José e o processo com "José" no título;
+  "maria silva" acha "Maria da Silva".
+- "maria" com o status Protocolado mostra só os protocolados da Maria.
+- Sem filtro, a tela mostra todos, como antes, com o total acima da lista.
+- Nada encontrado: a tela diz isso e oferece "Limpar filtros"; não diz
+  "Nenhum processo ainda".
+- Busca e status ficam no endereço: recarregar, voltar e mandar o link mantêm.
+  Clicar num status logo depois de digitar não perde nenhum dos dois.
 
 ### 7.7 Financeiro — a receber
 

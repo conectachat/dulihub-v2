@@ -3,6 +3,7 @@ import { z } from "zod";
 import { aparar, erroDeContato, normalizarDdi, type CampoDeContato } from "@/lib/contato";
 import { parseMoney, parseWholeNumber } from "@/lib/numbers";
 import { PALETTE } from "@/lib/palette";
+import { semAcento } from "@/lib/texto";
 
 /**
  * O que vale como entrada na Configuração — num lugar só, e puro.
@@ -66,9 +67,7 @@ export const visaStageSchema = z.object({
  */
 export function toCode(label: string) {
   return (
-    label
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
+    semAcento(label)
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, "_")
       .replace(/^_+|_+$/g, "")

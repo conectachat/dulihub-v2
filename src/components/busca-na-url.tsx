@@ -33,7 +33,9 @@ export function BuscaNaUrl({ placeholder, rotulo }: { placeholder: string; rotul
     setTermo(naUrl);
   }
 
-  // Espera a digitação parar antes de consultar o banco.
+  // Espera a digitação parar antes de consultar o banco. `params` entra nas
+  // dependências para a espera recomeçar com o endereço novo: com o antigo, um
+  // filtro clicado nesse meio-tempo sumiria da URL.
   useEffect(() => {
     if (termo === naUrl) return;
     const timer = setTimeout(() => {
@@ -45,8 +47,7 @@ export function BuscaNaUrl({ placeholder, rotulo }: { placeholder: string; rotul
       startTransition(() => router.push(qs ? `${pathname}?${qs}` : pathname));
     }, 350);
     return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [termo]);
+  }, [termo, naUrl, params, pathname, router]);
 
   return (
     <div className="relative w-full max-w-md">

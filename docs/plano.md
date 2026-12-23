@@ -434,6 +434,13 @@ REC-11 e REC-12 na spec.
   R$ 31.000 (16.000 Pix paga em 26/11 + 15.000 Cartão) e confere "Alterações" e
   a linha do tempo, depois do push.
 
+### Busca e filtro em Projetos (23/dez)
+
+A tela Projetos ganhou busca por cliente ou título e filtro de status, os dois
+na URL (PRO-6). O filtro roda no servidor do app sobre a lista inteira, sem
+migration; quando a lista for paginada, a busca vai para o banco. Desenho:
+`docs/superpowers/specs/2026-12-23-busca-de-projetos-design.md`.
+
 ---
 
 ## 3. Pendências do Renato

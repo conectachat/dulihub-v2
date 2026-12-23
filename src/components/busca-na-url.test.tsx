@@ -47,4 +47,18 @@ describe("BuscaNaUrl", () => {
 
     expect(push).toHaveBeenCalledWith("/clientes");
   });
+
+  it("filtro clicado durante a espera da digitação não se perde", () => {
+    atuais = "";
+    const { rerender } = render(<BuscaNaUrl placeholder="Buscar" rotulo="Buscar clientes" />);
+    fireEvent.change(screen.getByLabelText("Buscar clientes"), { target: { value: "ana" } });
+    act(() => vi.advanceTimersByTime(100));
+
+    atuais = "status=filed";
+    rerender(<BuscaNaUrl placeholder="Buscar" rotulo="Buscar clientes" />);
+    act(() => vi.advanceTimersByTime(350));
+
+    expect(push).toHaveBeenCalledTimes(1);
+    expect(push).toHaveBeenCalledWith("/clientes?status=filed&q=ana");
+  });
 });

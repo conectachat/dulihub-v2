@@ -1,4 +1,8 @@
+import Link from "next/link";
+
 import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
+import type { FiltroDeProcessos } from "@/features/projects/regras";
 import { STATUS_DO_PROCESSO, type StatusDoProcesso } from "@/features/projects/schema";
 import { cn } from "@/lib/utils";
 
@@ -16,6 +20,41 @@ export function SeloDoStatus({ status }: { status: string }) {
         ? "destructive"
         : "secondary";
   return <Badge variant={variante}>{nome}</Badge>;
+}
+
+/**
+ * Os botões de status da lista, guardados na URL (`?status=`). São links: o
+ * servidor filtra, e a busca digitada vai junto no endereço.
+ */
+export function FiltroDeStatus({ busca, status }: FiltroDeProcessos) {
+  const opcoes: [StatusDoProcesso | null, string][] = [
+    [null, "Todos"],
+    ...(Object.entries(STATUS_DO_PROCESSO) as [StatusDoProcesso, string][]),
+  ];
+
+  return (
+    <nav aria-label="Filtrar por status" className="flex flex-wrap gap-1 rounded-2xl border p-1">
+      {opcoes.map(([valor, nome]) => {
+        const sp = new URLSearchParams();
+        if (busca) sp.set("q", busca);
+        if (valor) sp.set("status", valor);
+        const qs = sp.toString();
+        return (
+          <Link
+            key={nome}
+            href={qs ? `/projetos?${qs}` : "/projetos"}
+            aria-current={valor === status ? "true" : undefined}
+            className={buttonVariants({
+              size: "sm",
+              variant: valor === status ? "secondary" : "ghost",
+            })}
+          >
+            {nome}
+          </Link>
+        );
+      })}
+    </nav>
+  );
 }
 
 /** O que `progressoDasEtapas` devolve (`features/projects/campos.ts`). */
