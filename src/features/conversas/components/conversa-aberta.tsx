@@ -24,6 +24,8 @@ import {
   type Mensagem,
 } from "../regras";
 
+import { TextoDoClaude } from "./texto-do-claude";
+
 /** Releitura enquanto o Claude responde: o plano fixa ~1 s. */
 const INTERVALO_DA_RELEITURA_MS = 1_000;
 
@@ -186,8 +188,12 @@ function MensagemDaConversa({ mensagem }: { mensagem: Mensagem }) {
       )}
     >
       {mensagem.text ? (
-        // Markdown do Claude como texto, com as quebras de linha preservadas.
-        <p className="whitespace-pre-wrap break-words">{mensagem.text}</p>
+        doDono ? (
+          // O que a pessoa digitou fica como digitou, asterisco e tudo.
+          <p className="whitespace-pre-wrap break-words">{mensagem.text}</p>
+        ) : (
+          <TextoDoClaude texto={mensagem.text} />
+        )
       ) : null}
       {mensagem.error ? (
         <p className="rounded-xl bg-background px-2 py-1 text-destructive">{mensagem.error}</p>
