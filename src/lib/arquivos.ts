@@ -1,3 +1,5 @@
+import { semAcento } from "@/lib/texto";
+
 /**
  * O que vale para todo arquivo que o navegador sobe direto ao depósito —
  * documentos do processo, documentos do cliente, anexos da parcela —, testado
@@ -28,9 +30,7 @@ export function limparNome(nome: string): string {
   const ext = ponto > 0 ? nome.slice(ponto + 1) : "";
 
   const limpo = (texto: string) =>
-    texto
-      .normalize("NFD")
-      .replace(/[̀-ͯ]/g, "")
+    semAcento(texto)
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-+|-+$/g, "");

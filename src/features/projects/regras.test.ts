@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   caminhoDoArquivo,
   caminhoPertence,
+  filtrarProcessos,
+  filtroPedido,
   motivoDeRecusa,
   podeResolver,
   prazoDaPasta,
@@ -197,5 +199,63 @@ describe("tipoDeVisualizacao", () => {
   it("sem tipo, decide pela extensão", () => {
     expect(tipoDeVisualizacao(null, "Passaporte.PDF")).toBe("pdf");
     expect(tipoDeVisualizacao("", "rg.jpeg")).toBe("imagem");
+  });
+});
+
+describe("filtroPedido", () => {
+  it("lê a busca sem espaços nas pontas e o status conhecido", () => {
+    expect(filtroPedido({ q: "  ana ", status: "filed" })).toEqual({ busca: "ana", status: "filed" });
+  });
+
+  it("status desconhecido, ou nome herdado de objeto, vale como todos", () => {
+    expect(filtroPedido({ status: "xyz" }).status).toBeNull();
+    expect(filtroPedido({ status: "toString" }).status).toBeNull();
+    expect(filtroPedido({}).status).toBeNull();
+  });
+
+  it("parâmetro repetido na URL vale o primeiro", () => {
+    expect(filtroPedido({ q: ["ana", "bia"], status: ["filed", "active"] })).toEqual({
+      busca: "ana",
+      status: "filed",
+    });
+  });
+});
+
+describe("filtrarProcessos", () => {
+  const processo = (id: string, title: string, nome: string | null, status = "active") => ({
+    id,
+    title,
+    status,
+    person: nome === null ? null : { full_name: nome },
+  });
+  const lista = [
+    processo("1", "EB-2 NIW", "José Souza"),
+    processo("2", "O-1 · Conceição", "Maria da Silva", "filed"),
+    processo("3", "EB-1A", "Maria da Silva"),
+    processo("4", "Sem cliente visível", null),
+  ];
+  const ids = (busca: string, status: "active" | "filed" | null = null) =>
+    filtrarProcessos(lista, { busca, status }).map((p) => p.id);
+
+  it("sem filtro devolve todos, na mesma ordem", () => {
+    expect(ids("")).toEqual(["1", "2", "3", "4"]);
+  });
+
+  it("acha pelo cliente e pelo título, sem acento nem maiúscula", () => {
+    expect(ids("jose")).toEqual(["1"]);
+    expect(ids("JOSÉ")).toEqual(["1"]);
+    expect(ids("conceicao")).toEqual(["2"]);
+    expect(ids("visivel")).toEqual(["4"]);
+  });
+
+  it("cada palavra precisa aparecer, no cliente ou no título", () => {
+    expect(ids("maria silva")).toEqual(["2", "3"]);
+    expect(ids("maria eb-1a")).toEqual(["3"]);
+    expect(ids("maria souza")).toEqual([]);
+  });
+
+  it("status sozinho e junto com a busca", () => {
+    expect(ids("", "filed")).toEqual(["2"]);
+    expect(ids("maria", "active")).toEqual(["3"]);
   });
 });

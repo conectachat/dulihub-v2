@@ -120,6 +120,7 @@ const TOPO = [
   "/clientes",
   "/clientes?q=a&pagina=2",
   "/projetos",
+  "/projetos?q=a&status=filed",
   "/financeiro",
 ];
 

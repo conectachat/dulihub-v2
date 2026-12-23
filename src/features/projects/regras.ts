@@ -3,6 +3,9 @@
  */
 
 import { extensao, limparNome } from "@/lib/arquivos";
+import { semAcento } from "@/lib/texto";
+
+import { STATUS_DO_PROCESSO, type StatusDoProcesso } from "./schema";
 
 // ------------------------------------------------------------------ progresso
 
@@ -185,4 +188,39 @@ export function tipoDeVisualizacao(
     return "imagem";
   }
   return "baixar";
+}
+
+// -------------------------------------------------------------- busca e filtro
+
+export type FiltroDeProcessos = { busca: string; status: StatusDoProcesso | null };
+
+type Parametro = string | string[] | undefined;
+
+const primeiro = (valor: Parametro) => (Array.isArray(valor) ? valor[0] : valor) ?? "";
+
+/** O `?q=` e o `?status=` da URL; status que não existe vale como todos. */
+export function filtroPedido({ q, status }: { q?: Parametro; status?: Parametro }): FiltroDeProcessos {
+  const pedido = primeiro(status);
+  return {
+    busca: primeiro(q).trim(),
+    // `hasOwn`, não `in`: "toString" existe em todo objeto.
+    status: Object.hasOwn(STATUS_DO_PROCESSO, pedido) ? (pedido as StatusDoProcesso) : null,
+  };
+}
+
+/**
+ * Busca pelo nome do cliente e pelo título, sem acento nem maiúscula. Cada
+ * palavra precisa aparecer em um dos dois: "maria silva" acha "Maria da Silva".
+ */
+export function filtrarProcessos<
+  T extends { title: string; status: string; person: { full_name: string } | null },
+>(processos: T[], { busca, status }: FiltroDeProcessos): T[] {
+  const simples = (texto: string) => semAcento(texto).toLowerCase();
+  const palavras = simples(busca).split(/\s+/).filter(Boolean);
+
+  return processos.filter((p) => {
+    if (status !== null && p.status !== status) return false;
+    const texto = simples(`${p.person?.full_name ?? ""} ${p.title}`);
+    return palavras.every((palavra) => texto.includes(palavra));
+  });
 }
