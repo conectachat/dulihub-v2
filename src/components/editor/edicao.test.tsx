@@ -10,6 +10,7 @@ import * as Y from "yjs";
 
 import { ObservacoesKit } from "@/components/editor/plugins/observacoes-kit";
 import {
+  alternarLista,
   ampliarSelecao,
   fimDoToggleFechado,
   mudarRecuoDaSelecao,
@@ -803,5 +804,108 @@ describe("o que entra no meio de um toggle não toma as linhas de baixo (T2)", (
     await fazer(() => editor.tf.insertExitBreak());
     expect(mapa(editor).slice(0, 4)).toEqual(["0 toggle A", "1 p um", "1 p", "1 p dois"]);
     expect(linhaDe(editor)).toBe(2);
+  });
+});
+
+describe("o título de um toggle com conteúdo", () => {
+  it("Backspace no começo não passa o conteúdo para o toggle de cima", async () => {
+    const editor = await abrir(b("A", "toggle"), dentro("um"), b("B", "toggle"), dentro("deB"));
+    await alternar(editor, "A");
+    cursor(editor, 2, "start");
+    await fazer(() => editor.tf.deleteBackward("character"));
+    expect(mapa(editor)).toEqual(["0 toggle A", "1 p um", "0 toggle B", "1 p deB"]);
+    // A tecla não fica sem resposta: o cursor sobe.
+    expect(editor.selection!.anchor).toEqual({ path: [1, 0], offset: 2 });
+  });
+
+  it("Backspace também não o junta com o título de cima", async () => {
+    for (const valor of [
+      [b("A", "toggle"), b("B", "toggle"), dentro("deB")],
+      [b("A", "toggle"), b("B", "toggle", { indent: 1 }), dentro("deB", 2), dentro("dois")],
+    ]) {
+      const editor = await abrir(...valor);
+      await alternar(editor, "A");
+      const antes = mapa(editor);
+      cursor(editor, 1, "start");
+      await fazer(() => editor.tf.deleteBackward("character"));
+      expect(mapa(editor)).toEqual(antes);
+      expect(editor.selection!.anchor).toEqual({ path: [0, 0], offset: 1 });
+    }
+  });
+
+  it("toggle vazio acima sai, e o de baixo fica inteiro", async () => {
+    const editor = await abrir(b("A", "toggle", {}, ""), b("B", "toggle"), dentro("deB"));
+    cursor(editor, 1, "start");
+    await fazer(() => editor.tf.deleteBackward("character"));
+    expect(mapa(editor)).toEqual(["0 toggle B", "1 p deB"]);
+  });
+
+  it("Enter no começo de um toggle com marcador não põe a linha no toggle de cima", async () => {
+    const editor = await abrir(
+      b("C", "toggle", { indent: 1 }),
+      b("B", "toggle", { indent: 2, listStyleType: "disc" }),
+      dentro("deB", 3),
+    );
+    cursor(editor, 1, "start");
+    await fazer(() => editor.tf.insertBreak());
+    expect(mapa(editor)).toEqual(["1 toggle C", "1 p", "2 disc B", "3 p deB"]);
+  });
+
+  for (const digitado of ["- ", "1. ", "[] "]) {
+    it(`"${digitado}" no começo leva o conteúdo junto, e desfazer volta`, async () => {
+      const valor = [
+        b("A", "toggle"),
+        b("B", "toggle", { indent: 1 }),
+        dentro("deB", 2),
+        dentro("dois"),
+      ];
+      const editor = await abrir(...valor);
+      await alternar(editor, "A");
+      await alternar(editor, "B");
+      const antes = mapa(editor);
+      cursor(editor, 1, "start");
+      await escrever(editor, digitado);
+      expect(editor.children[1].listStyleType).toBeTruthy();
+      expect(editor.children.map((n) => n.indent ?? 0)).toEqual([0, 2, 3, 1]);
+      for (let i = 0; i < 5 && editor.children[1].listStyleType; i++) {
+        await fazer(() => editor.tf.undo());
+      }
+      expect(editor.children.map((n) => n.indent ?? 0)).toEqual([0, 1, 2, 1]);
+      expect(antes).toHaveLength(editor.children.length);
+    });
+  }
+
+  it("o botão de lista também, com um toggle dentro do outro, e o segundo toque desfaz", async () => {
+    const editor = await abrir(b("A", "toggle"), b("B", "toggle", { indent: 1 }), dentro("deB", 2));
+    await alternar(editor, "A");
+    await alternar(editor, "B");
+    const antes = mapa(editor);
+    editor.tf.select([]);
+    await fazer(() => alternarLista(editor, { listStyleType: "disc" }));
+    const [a, dentroDeA, dentroDeB] = editor.children.map((n) => Number(n.indent));
+    expect(dentroDeA - 1).toBeGreaterThan(a);
+    expect(dentroDeB - 1).toBeGreaterThan(dentroDeA);
+    await fazer(() => alternarLista(editor, { listStyleType: "disc" }));
+    expect(mapa(editor)).toEqual(antes);
+  });
+
+  it("fora de um toggle, Backspace continua juntando com a linha de cima", async () => {
+    const editor = await abrir(b("antes"), b("B", "toggle"));
+    cursor(editor, 1, "start");
+    await fazer(() => editor.tf.deleteBackward("character"));
+    await fazer(() => editor.tf.deleteBackward("character"));
+    expect(editor.children).toHaveLength(1);
+  });
+
+  it("Enter no começo abre uma linha acima, e o título fica com o conteúdo", async () => {
+    for (const abre of [false, true]) {
+      const editor = await abrir(b("A", "toggle"), dentro("um"), b("fora"));
+      if (abre) await alternar(editor, "A");
+      cursor(editor, 0, "start");
+      await fazer(() => editor.tf.insertBreak());
+      expect(mapa(editor)).toEqual(["0 p", "0 toggle A", "1 p um", "0 p fora"]);
+      expect(linhaDe(editor)).toBe(1);
+      expect(aberto(editor, "A")).toBe(abre);
+    }
   });
 });

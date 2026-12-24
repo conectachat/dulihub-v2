@@ -1,4 +1,4 @@
-import { outdentList } from '@platejs/list';
+import { outdentList, toggleList } from '@platejs/list';
 import { BlockSelectionPlugin } from '@platejs/selection/react';
 import { findElementIdsHiddenInToggle, TogglePlugin } from '@platejs/toggle/react';
 import { type NodeEntry, type TElement, KEYS, PathApi } from 'platejs';
@@ -136,8 +136,20 @@ export function apagarAntes(editor: PlateEditor): boolean {
   if (i === 0 || !editor.api.isStart(ponto, [i])) return false;
   if (tirarMarcador(editor, i)) return true;
 
-  const fechados = fechadosEmVoltaDe(editor, i - 1);
   const bloco = raizDe(editor)[i];
+  const fechados = fechadosEmVoltaDe(editor, i - 1);
+  const acima = raizDe(editor)[i - 1];
+  // Juntar o título com outro título, ou com uma linha de outro toggle, daria
+  // a ele o conteúdo deste.
+  if (
+    fechados.length === 0 &&
+    ehToggle(bloco) &&
+    fimDoToggle(editor, i) > i &&
+    (togglesDe(editor, i - 1).length > 0 || (ehToggle(acima) && !podeSair(editor, i - 1)))
+  ) {
+    editor.tf.select([i - 1], { edge: 'end' });
+    return true;
+  }
   if (fechados.length === 0 || idsEscondidos(editor).has(bloco.id as string)) return false;
 
   if (bloco[KEYS.listType]) {
@@ -187,7 +199,17 @@ export function quebrarLinha(editor: PlateEditor): boolean {
   if (!ponto || !editor.api.isCollapsed() || ponto.path.length !== 2) return false;
   const i = ponto.path[0];
   const bloco = raizDe(editor)[i];
-  if (!editor.api.isEmpty(bloco)) return false;
+  if (!editor.api.isEmpty(bloco)) {
+    // No começo do título, a linha nova é acima: dividir o título deixaria o
+    // conteúdo com a metade vazia.
+    const noComeco = ehToggle(bloco) && editor.api.isStart(ponto, [i]);
+    if (!noComeco || fimDoToggle(editor, i) === i) return false;
+    editor.tf.insertNodes(
+      editor.api.create.block({ type: KEYS.p, [KEYS.indent]: recuoDe(bloco) || undefined }),
+      { at: [i] }
+    );
+    return true;
+  }
   if (bloco[KEYS.listType]) return tirarMarcador(editor, i);
 
   if (ehToggle(bloco)) {
@@ -273,6 +295,47 @@ function mudarRecuo(editor: PlateEditor, indices: number[], delta: 1 | -1) {
     }
   });
 }
+
+/**
+ * O marcador de lista aumenta o recuo do título; o conteúdo acompanha, ou
+ * passaria para o toggle de fora.
+ */
+export function comConteudoJunto<T>(editor: PlateEditor, mudar: () => T): T {
+  const { selection } = editor;
+  if (!selection) return mudar();
+  const [de, ate] = [selection.anchor.path[0], selection.focus.path[0]].sort((a, b) => a - b);
+  const toggles = raizDe(editor)
+    .slice(de, ate + 1)
+    .map((toggle, n) => ({
+      id: toggle.id,
+      recuo: recuoCru(toggle),
+      conteudo: blocosDoToggle(editor, [toggle, [de + n]]).map(([bloco]) => bloco.id),
+    }))
+    .filter(({ conteudo }) => conteudo.length > 0);
+
+  const resultado = mudar();
+
+  const somar = new Map<unknown, number>();
+  for (const { id, recuo, conteudo } of toggles) {
+    const agora = raizDe(editor).find((bloco) => bloco.id === id);
+    if (!agora) continue;
+    const delta = recuoCru(agora) - recuo;
+    for (const c of conteudo) somar.set(c, (somar.get(c) ?? 0) + delta);
+  }
+  editor.tf.withoutNormalizing(() =>
+    raizDe(editor).forEach((bloco, i) => {
+      const delta = somar.get(bloco.id);
+      if (delta) mudarRecuoPara(editor, i, recuoCru(bloco) + delta);
+    })
+  );
+  return resultado;
+}
+
+/** Os botões de lista da barra. */
+export const alternarLista = (
+  editor: PlateEditor,
+  opcoes: Parameters<typeof toggleList>[1]
+) => comConteudoJunto(editor, () => toggleList(editor, opcoes));
 
 /** Tab e Shift+Tab. Falso quando não há toggle no caso, e o Plate resolve. */
 export function recuarPeloTeclado(editor: PlateEditor, reverse: boolean): boolean {

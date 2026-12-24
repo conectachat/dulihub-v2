@@ -402,6 +402,8 @@ Nada de `bg-emerald-500`, `text-slate-600` e afins: a paleta do Tailwind não é
 a da Duli. Use `primary`, `brand`, `success`, `warning`, `destructive`,
 `muted`, `accent` — definidos em `src/app/globals.css`. Um token trocado lá
 muda o app inteiro, inclusive o modo escuro; um hex espalhado pelas telas não.
+Exceção: as cores do realce de sintaxe em `code-block-node.tsx`, que são do
+tema de código e não da marca.
 
 ### Borda tracejada quer dizer uma coisa só
 

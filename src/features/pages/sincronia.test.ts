@@ -245,12 +245,90 @@ describe("Sincronia", () => {
 
     await bia.s.reconectar();
     expect(bia.texto()).toBe("antes durante");
+  });
 
-    // Da próxima vez, lê só depois do último pedaço que veio do banco — não
-    // do id da própria gravação, que pode pular pedaço alheio ainda em trânsito.
+  it("pedaço de id menor que aparece depois chega a quem já está na página", async () => {
+    // O id sai na hora do insert e a linha só aparece no commit.
+    const banco = novoBanco();
+    const canal = novoCanal();
+    const ana = await abrir(banco, canal);
+    const caio = await abrir(banco, canal);
+    for (let i = 0; i < 40; i++) {
+      ana.doc.getText("t").insert(i, "a");
+      await ana.s.gravarPendentes();
+    }
+    caio.doc.getText("t").insert(0, "ATRASADO ");
+    await caio.s.gravarPendentes();
+    const atrasado = banco.pedacos.pop()!;
+    atrasado.id = banco.pedacos.at(-1)!.id - 0.5;
+
+    const bia = await abrir(banco, canal, { limiteCompactacao: 100 });
+    expect(bia.texto()).not.toContain("ATRASADO");
+    banco.pedacos.push(atrasado);
+    await bia.s.reconectar();
+    expect(bia.texto()).toContain("ATRASADO");
+
+    // E sem reler a página inteira a cada conferência.
     const busca = vi.spyOn(bia.t, "buscarDepois");
     await bia.s.reconectar();
-    expect(busca).toHaveBeenCalledWith(banco.pedacos.at(-1)!.id);
+    expect(busca.mock.calls[0][0]).toBeGreaterThan(15);
+  });
+
+  it("recusa definitiva com a página aberta: diz, para de insistir, e volta se o acesso voltar", async () => {
+    const banco = novoBanco();
+    const falhas: Falhas = { gravar: 1_000, erro: new Error("recusa definitiva") };
+    const ana = await abrir(banco, novoCanal(), { falhas });
+    ana.doc.getText("t").insert(0, "x");
+    await assentar();
+    ana.doc.getText("t").insert(1, "y");
+    await assentar();
+    expect(ana.estados.at(-1)).toBe("recusado");
+    expect(falhas.gravar).toBe(999);
+
+    falhas.gravar = 0;
+    await ana.s.reconectar();
+    await assentar();
+    expect(ana.estados.at(-1)).toBe("salvo");
+    expect((await abrir(banco, novoCanal())).texto()).toBe("xy");
+  });
+
+  it("queda de rede e depois recusa: o motivo da recusa também vai para o console", async () => {
+    const aviso = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const falhas: Falhas = { gravar: 1_000, erro: new Error("rede") };
+      const ana = await abrir(novoBanco(), novoCanal(), { falhas });
+      ana.doc.getText("t").insert(0, "x");
+      await assentar();
+      falhas.erro = new Error("recusa definitiva");
+      ana.s.tentarAgora();
+      await assentar();
+      const motivos = aviso.mock.calls.map(([, e]) => (e as Error).message);
+      expect(motivos).toEqual(["rede", "recusa definitiva"]);
+    } finally {
+      aviso.mockRestore();
+    }
+  });
+
+  it("falhando sempre, espera cada vez mais entre as tentativas", async () => {
+    vi.useFakeTimers();
+    try {
+      const falhas: Falhas = { gravar: 1_000 };
+      const banco = novoBanco();
+      const doc = new Y.Doc();
+      const s: Sincronia = new Sincronia(doc, transporte(banco, novoCanal(), () => s, falhas));
+      await s.iniciar();
+      doc.getText("t").insert(0, "x");
+      await vi.advanceTimersByTimeAsync(60_000);
+      // De 3 em 3 segundos seriam 21.
+      expect(1_000 - falhas.gravar!).toBeLessThan(8);
+      falhas.gravar = 0;
+      s.tentarAgora();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(banco.pedacos).toHaveLength(1);
+      await s.destruir();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("gravação recusada fica guardada, avisa e sobe na próxima tentativa", async () => {

@@ -41,7 +41,7 @@ export interface Deposito {
 /** Um update esperando o banco. A chave é vazia quando não deu para guardar. */
 type Pendente = { update: Uint8Array; chave: Promise<string> };
 
-export type Estado = "carregando" | "falhou-ao-abrir" | "salvando" | "salvo" | "erro";
+export type Estado = "carregando" | "falhou-ao-abrir" | "salvando" | "salvo" | "erro" | "recusado";
 
 export interface Transporte {
   carregar(): Promise<{ snapshot: Uint8Array | null; versao: number; pedacos: Pedaco[] }>;
@@ -57,6 +57,14 @@ export interface Transporte {
   gravar(update: Uint8Array): Promise<number>;
   transmitir(evento: "update" | "awareness", dados: Uint8Array): void;
 }
+
+/**
+ * Quantos dos últimos pedaços cada conferência relê. O id sai na hora do insert
+ * e a linha só aparece no commit: um de id menor pode surgir depois de um maior.
+ */
+const RELIDOS = 20;
+/** O máximo entre duas tentativas de gravar, em ms. */
+const MAIOR_ESPERA = 30_000;
 
 /** Origem das mudanças que vieram de fora — essas não se regravam nem se retransmitem. */
 const REMOTO = Symbol("remoto");
@@ -74,7 +82,12 @@ export class Sincronia {
   readonly awareness: Awareness;
   pronto = false;
 
-  private ultimoId = 0;
+  /** Os ids dos últimos pedaços lidos do banco, em ordem. */
+  private lidos: number[] = [];
+  /** Tentativas de gravar que falharam em seguida. */
+  private falhas = 0;
+  /** O banco não vai aceitar: não se insiste a cada tecla. */
+  private recusada = false;
   /** A versão do snapshot que já está no documento. */
   private versao = 0;
   private pendentes: Pendente[] = [];
@@ -91,6 +104,7 @@ export class Sincronia {
   private readonly prazoDeposito: number;
   private readonly avisar: (e: Estado) => void;
   private readonly desistir: (erro: unknown) => boolean;
+  private readonly aoEditar: (origem?: unknown) => void;
   /** Presença criada aqui é destruída aqui; a de fora, quem criou destrói. */
   private readonly presencaPropria: boolean;
   private readonly deposito: Deposito | null;
@@ -112,8 +126,10 @@ export class Sincronia {
       awareness?: Awareness;
       /** Onde guardar o pendente enquanto o banco não confirma. */
       deposito?: Deposito;
-      /** Recusa que não adianta repetir com a página já fechada. */
+      /** Recusa que não adianta repetir. */
       desistir?: (erro: unknown) => boolean;
+      /** Entrou no documento algo daqui, que ainda vai subir. */
+      aoEditar?: (origem?: unknown) => void;
     } = {},
   ) {
     this.presencaPropria = !opcoes.awareness;
@@ -127,6 +143,7 @@ export class Sincronia {
       if (!this.destruida) opcoes.aoMudarEstado?.(e);
     };
     this.desistir = opcoes.desistir ?? (() => false);
+    this.aoEditar = opcoes.aoEditar ?? (() => {});
     this.deposito = opcoes.deposito ?? null;
   }
 
@@ -192,7 +209,7 @@ export class Sincronia {
   async reconectar(): Promise<void> {
     if (!this.pronto || this.destruida) return;
     void this.gravarPendentes();
-    this.aplicarDoBanco(await this.transporte.buscarDepois(this.ultimoId));
+    this.aplicarDoBanco(await this.transporte.buscarDepois(this.relerDesde()));
     // Depois dos pedaços: o que foi compactado entre as duas leituras já está
     // no snapshot. Ao contrário, sumiria das duas.
     const novo = await this.transporte.snapshotSeMudou(this.versao);
@@ -263,16 +280,22 @@ export class Sincronia {
     }
   }
 
+  private relerDesde(): number {
+    return this.lidos.length > RELIDOS ? this.lidos[0] : 0;
+  }
+
   private aplicarDoBanco(pedacos: Pedaco[]) {
-    if (pedacos.length === 0) return;
-    Y.applyUpdate(this.doc, Y.mergeUpdates(pedacos.map((p) => p.update)), REMOTO);
-    // Só avança com o que veio do banco. O id de gravação própria não serve:
-    // pedaços de outros com id menor podem ainda não ter chegado.
-    this.ultimoId = Math.max(this.ultimoId, ...pedacos.map((p) => p.id));
+    const novos = pedacos.filter((p) => !this.lidos.includes(p.id));
+    if (novos.length === 0) return;
+    Y.applyUpdate(this.doc, Y.mergeUpdates(novos.map((p) => p.update)), REMOTO);
+    this.lidos = [...this.lidos, ...novos.map((p) => p.id)]
+      .sort((a, b) => a - b)
+      .slice(-RELIDOS - 1);
   }
 
   private aoAtualizar = (update: Uint8Array, origem: unknown) => {
     if (origem === REMOTO) return;
+    this.aoEditar(origem);
     this.transporte.transmitir("update", update);
 
     // Vai para o aparelho na hora, e não no fechamento da aba: `pagehide` não
@@ -280,7 +303,7 @@ export class Sincronia {
     const chave = this.deposito?.guardar(update).catch(() => "") ?? Promise.resolve("");
     this.pendentes.push({ update, chave });
 
-    if (this.pronto) void this.gravarPendentes();
+    if (this.pronto && !this.recusada) void this.gravarPendentes();
   };
 
   /**
@@ -314,6 +337,7 @@ export class Sincronia {
     // Origem remota: aplicar no documento não pode reenfileirar o mesmo
     // update — quem cuida de subi-lo é a fila, logo abaixo.
     Y.applyUpdate(this.doc, Y.mergeUpdates(guardados.map((g) => g.update)), REMOTO);
+    this.aoEditar();
     for (const g of guardados) {
       this.pendentes.push({ update: g.update, chave: Promise.resolve(g.chave) });
     }
@@ -348,15 +372,28 @@ export class Sincronia {
 
   private async rodar(): Promise<void> {
     if (this.retentativa) clearTimeout(this.retentativa);
-    this.avisar("salvando");
+    // Recusada, só se confere de vez em quando: o aviso não fica piscando.
+    if (!this.recusada) this.avisar("salvando");
     try {
       while (this.pendentes.length > 0 && !this.destruida) await this.gravarLote();
+      this.falhas = 0;
+      this.recusada = false;
       this.avisar("salvo");
-    } catch {
-      this.avisar("erro");
-      if (!this.destruida) {
-        this.retentativa = setTimeout(() => void this.gravarPendentes(), this.espera);
+    } catch (erro) {
+      const recusada = this.desistir(erro);
+      // Uma vez por motivo: a recusa pode vir depois de uma queda de rede.
+      if (this.falhas === 0 || (recusada && !this.recusada)) {
+        console.warn("Observações: a gravação falhou", erro);
       }
+      this.recusada = recusada;
+      this.avisar(this.recusada ? "recusado" : "erro");
+      // Recusada, quem tenta de novo é a conferência com o banco: o acesso
+      // pode voltar.
+      if (!this.destruida && !this.recusada) {
+        const espera = Math.min(this.espera * 2 ** this.falhas, MAIOR_ESPERA);
+        this.retentativa = setTimeout(() => void this.gravarPendentes(), espera);
+      }
+      this.falhas++;
     }
   }
 

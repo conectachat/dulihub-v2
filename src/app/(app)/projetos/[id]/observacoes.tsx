@@ -95,7 +95,7 @@ export function Observacoes({
   );
 }
 
-function IndicadorDeEstado({ estado }: { estado: Estado }) {
+export function IndicadorDeEstado({ estado }: { estado: Estado }) {
   if (estado === "carregando") {
     return (
       <span className="flex items-center gap-1">
@@ -114,6 +114,14 @@ function IndicadorDeEstado({ estado }: { estado: Estado }) {
     return (
       <span className="flex items-center gap-1">
         <Loader2 className="h-3 w-3 animate-spin" /> Salvando...
+      </span>
+    );
+  }
+  if (estado === "recusado") {
+    return (
+      <span className="flex items-center gap-1 text-destructive" role="status">
+        <AlertCircle className="h-3 w-3 shrink-0" /> Não está salvando: você perdeu o acesso ou
+        saiu da conta. Copie o que escreveu e recarregue a página.
       </span>
     );
   }

@@ -36,6 +36,9 @@ export type OpcoesDoProvedor = {
   conteudo?: () => unknown;
 };
 
+/** Origem do parágrafo que a página vazia ganha ao abrir: não é edição. */
+export const SEMENTE = Symbol("semente");
+
 /** A sessão deixou de ser de quem abriu a página. */
 class OutraPessoa extends Error {}
 
@@ -142,9 +145,11 @@ export class ProvedorSupabase implements UnifiedProvider {
       // dizia só "tentando de novo".
       deposito: depositoLocal(paginaId, organizationId, () => this.dono),
       desistir: (erro) => erro instanceof OutraPessoa || recusaDefinitiva(erro),
+      aoEditar: (origem) => {
+        if (origem !== SEMENTE) this.conteudoVelho = true;
+      },
       aoMudarEstado: (estado) => {
         opcoes.aoMudarEstado?.(estado);
-        if (estado === "salvando") this.conteudoVelho = true;
         if (estado === "salvo" && this.conteudoVelho) this.agendarConteudo();
       },
     });
