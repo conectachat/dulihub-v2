@@ -1,0 +1,26 @@
+# Unidade systemd do usuário para o serviço das Conversas (runner/README.md).
+# Instalar: ln -s ~/servicos/dulihub/runner/dulihub-conversas.service ~/.config/systemd/user/
+#           systemctl --user daemon-reload && systemctl --user enable --now dulihub-conversas
+[Unit]
+Description=DuliHub — o Claude responde as Conversas do processo
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/servicos/dulihub/runner
+ExecStart=%h/.bun/bin/bun %h/servicos/dulihub/runner/src/main.ts
+# SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, ROBO_EMAIL e ROBO_SENHA (D14), chmod 600.
+EnvironmentFile=%h/.config/dulihub-conversas/ambiente
+Restart=always
+RestartSec=5
+# 78: chave de API no ambiente ou Claude fora da assinatura. Não volta sozinho.
+RestartPreventExitStatus=78
+# O SIGTERM vai só ao serviço, que espera a resposta atual até 25 s; o
+# Claude que sobrar morre depois. Com o padrão (control-group), o Claude
+# morreria junto no primeiro instante.
+KillMode=mixed
+TimeoutStopSec=30
+
+[Install]
+WantedBy=default.target

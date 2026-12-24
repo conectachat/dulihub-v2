@@ -20,6 +20,7 @@ jobs:
       RLS_SENHA_CLIENTE: ${{ secrets.RLS_SENHA_CLIENTE }}
       RLS_SENHA_STAFF: ${{ secrets.RLS_SENHA_STAFF }}
       RLS_SENHA_EXECUTORA: ${{ secrets.RLS_SENHA_EXECUTORA }}
+      RLS_SENHA_ROBO: ${{ secrets.RLS_SENHA_ROBO }}
     steps:
       # v5 roda em Node 24; a v4 está marcada como obsoleta pelo GitHub.
       - uses: actions/checkout@v5
@@ -47,6 +48,12 @@ jobs:
       # custa segundos demais para cobrar a cada commit.
       - name: Testes
         run: bun run test
+
+      # O serviço das conversas (runner/) fica fora do tsc, do lint e da
+      # montagem do app, e por isso tem o passo dele: tipos e testes próprios,
+      # com o lockfile dele.
+      - name: Serviço das conversas
+        run: cd runner && bun install --frozen-lockfile && bun x tsc --noEmit && bun test
 
       # A separação entre a Duli e cada parceiro está inteira na RLS: nenhuma
       # query da aplicação filtra por organização. Uma policy que afrouxa não

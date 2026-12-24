@@ -82,6 +82,42 @@ export type Database = {
           },
         ]
       }
+      claude_runner_grants: {
+        Row: {
+          created_at: string
+          owner_id: string
+          runner_user_id: string
+        }
+        Insert: {
+          created_at?: string
+          owner_id: string
+          runner_user_id: string
+        }
+        Update: {
+          created_at?: string
+          owner_id?: string
+          runner_user_id?: string
+        }
+        Relationships: []
+      }
+      claude_runner_status: {
+        Row: {
+          last_seen_at: string
+          runner_user_id: string
+          version: string | null
+        }
+        Insert: {
+          last_seen_at: string
+          runner_user_id: string
+          version?: string | null
+        }
+        Update: {
+          last_seen_at?: string
+          runner_user_id?: string
+          version?: string | null
+        }
+        Relationships: []
+      }
       contract_templates: {
         Row: {
           body: Json
@@ -201,6 +237,101 @@ export type Database = {
           {
             foreignKeyName: "contract_versions_updated_by_fkey"
             columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      conversation_messages: {
+        Row: {
+          conversation_id: string
+          created_at: string
+          error: string | null
+          id: string
+          organization_id: string
+          role: string
+          status: string
+          text: string
+          updated_at: string
+        }
+        Insert: {
+          conversation_id: string
+          created_at?: string
+          error?: string | null
+          id?: string
+          organization_id: string
+          role: string
+          status: string
+          text?: string
+          updated_at?: string
+        }
+        Update: {
+          conversation_id?: string
+          created_at?: string
+          error?: string | null
+          id?: string
+          organization_id?: string
+          role?: string
+          status?: string
+          text?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "conversation_messages_conversation_id_organization_id_fkey"
+            columns: ["conversation_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "conversations"
+            referencedColumns: ["id", "organization_id"]
+          },
+        ]
+      }
+      conversations: {
+        Row: {
+          claude_session_id: string | null
+          client_folder: string
+          created_at: string
+          id: string
+          organization_id: string
+          project_id: string
+          title: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          claude_session_id?: string | null
+          client_folder: string
+          created_at?: string
+          id?: string
+          organization_id: string
+          project_id: string
+          title: string
+          updated_at?: string
+          user_id?: string
+        }
+        Update: {
+          claude_session_id?: string | null
+          client_folder?: string
+          created_at?: string
+          id?: string
+          organization_id?: string
+          project_id?: string
+          title?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "conversations_project_id_organization_id_fkey"
+            columns: ["project_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "conversations_user_id_fkey"
+            columns: ["user_id"]
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
@@ -2553,6 +2684,15 @@ export type Database = {
       }
       criar_cobranca: {
         Args: { p_cobranca: Json; p_parcelas: Json }
+        Returns: string
+      }
+      criar_conversa: {
+        Args: {
+          p_client_folder: string
+          p_project_id: string
+          p_text: string
+          p_title: string
+        }
         Returns: string
       }
       criar_oportunidade: {

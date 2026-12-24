@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // O serviço das conversas tem tsconfig e testes próprios (D8).
+    "runner/**",
   ]),
 ]);
 

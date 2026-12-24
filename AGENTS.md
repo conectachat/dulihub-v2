@@ -64,6 +64,42 @@ cliente de navegador, com a sessão de quem clica e a RLS decidindo, só com
 internet ("Anexos precisam de internet."). O banco confere o caminho contra a
 parcela real e recusa apagar parcela ou cobrança que ainda tem anexo (0048).
 
+**Exceção registrada: Conversas lê do servidor** (aba do processo, entrega
+Conversas, `features/conversas/`). Tela nova que não nasce migrada: lê do
+servidor e grava por Server Action, sem espelho, só com internet ("Conversas
+precisam de internet."), porque a conversa depende do serviço da VPS e não faz
+sentido offline. Enquanto o Claude responde, a tela relê a conversa a cada
+~1 s pelo cliente de navegador, com a sessão de quem olha e a RLS decidindo.
+A aba só aparece para quem é da gestão da organização do processo e tem robô.
+
+**Exceção registrada: o robô das conversas e o espelho do OneDrive na VPS**
+(entrega Conversas, 0079, `runner/`). Quatro coisas que o resto desta base
+não faz, cada uma com a sua guarda:
+
+- **O robô é o único usuário fora de organização.** O serviço
+  `dulihub-conversas` entra no Supabase com e-mail, senha e a chave pública,
+  nunca com a chave mestra. Sem associação, a RLS de todas as tabelas de
+  negócio já não lhe mostra nada; o que ele alcança é só o que as policies da
+  0079 abrem pelo vínculo `claude_runner_grants` (as conversas de quem o
+  autorizou), e o gatilho `private.guarda_do_robo` limita o que ele muda nelas.
+  Usuário novo fora de organização não entra sem registro aqui.
+- **`claude_runner_grants` e `claude_runner_status` não têm
+  `organization_id`.** Ligam uma pessoa ao seu robô, como `profiles`; não são
+  dado de negócio. As conversas e as mensagens têm, herdado do processo.
+- **Arquivo de cliente mora nesta VPS, todo e de forma permanente.** O
+  espelho `~/projetos/clientes-duli/Clientes/` tem todas as pastas do OneDrive
+  do Renato. A proteção é o disco da VPS e a **cerca** do serviço (`runner/src/cerca.ts`,
+  gancho `PreToolUse` mais `canUseTool`, decidindo pelo `realpath`): o Claude
+  lê só a pasta do cliente da conversa e as skills, escreve só em `_Claude`, e
+  só as `_Claude` sobem ao OneDrive. Isso não muda a regra do aparelho:
+  arquivo de cliente continua não indo ao espelho do navegador.
+- **`runner/` fica fora da montagem do app**: `exclude` no `tsconfig.json`,
+  `globalIgnores` no lint e linha no `.dockerignore`, com `package.json`,
+  `bun.lock` (gerado pelo bun 1.3.14 do CI) e testes próprios, e passo
+  próprio no CI. Nada de `src/` importa de `runner/`; o runner só importa os
+  tipos gerados do banco (`@banco`, `database.types.ts`). Não
+  publica com o `push`: publica-se à mão na VPS (`runner/README.md`).
+
 **`getUser()`, nunca `getSession()`** para decidir permissão. `getSession()`
 apenas lê o cookie, que o cliente pode forjar. `getUser()` revalida no servidor.
 A exceção é `src/lib/local/usuario.ts`, que usa `getSession` para saber **qual
@@ -157,6 +193,7 @@ src/
   components/ui/          shadcn/ui, não editar à mão
   lib/local/              espelho, fila, sobreposição e sincronia
   lib/supabase/           os quatro clientes
+runner/                   serviço das conversas na VPS — fora da montagem do app
 ```
 
 Tela migrada não tem `actions.ts` nem `queries.ts`: quando a última tela de um
@@ -205,10 +242,12 @@ telas incomoda; em trinta, ninguém consegue mais mudar nada.
 | Regra de e-mail, DDI e telefone | `erroDeContato` / `errosDeContato` (`@/lib/contato`) — a mesma de `private.contato_valido` |
 | Link para uma pessoa (contato ou cliente) | `enderecoDaPessoa` (`@/lib/pessoa`) — nunca `/contatos/${id}` escrito à mão; cliente mora em `/clientes/<id>` |
 | Revalidar depois de gravar algo da pessoa | `revalidarPessoa` (`@/lib/revalidar`) — as duas listas e os dois perfis |
+| Tela do servidor que espera resposta de fora (o cliente no link da ficha) | `AtualizarEnquantoEspera` — relê ao voltar à aba e a cada 30 s; desenhe só enquanto há espera |
 | Copiar telefone, e-mail ou link, com "Copiado" | `CopiarTexto` |
 | Abas com a aberta na URL (`?aba=`) | `AbasNaUrl` — troca por `history.replaceState`, sem refazer a página |
-| Busca de lista guardada na URL (`?q=`) | `BuscaNaUrl` — buscar de novo volta para a primeira página |
+| Busca de lista guardada na URL (`?q=`), com filtro de escolha única ao lado | `BuscaNaUrl` (prop `filtro`; filtro fora dela perde a corrida com a digitação quando o servidor demora) — buscar de novo volta para a primeira página |
 | Lista paginada com o total ("Mostrando 51–72 de 72") | `POR_PAGINA`, `paginaPedida`, `contagemDaLista` (`@/lib/paginacao`) — nunca cortar em silêncio |
+| Comparar ou limpar texto sem acento | `semAcento` (`@/lib/texto`) |
 | Dono e participantes (cliente, negócio) | `CampoDoDono` / `CampoDosParticipantes` (`@/components/dono-e-participantes`) e `diferencaDeParticipantes` (`@/lib/participantes`) — o dono atual fica na lista mesmo fora da equipe visível |
 | Contato existente ou novo num diálogo (Nova oportunidade, Novo cliente) | `ModosDoContato` / `BotaoQueDispensa` (`@/components/modos-do-contato`) e `CamposDoContatoNovo`; no servidor, `contatoNovoDoFormulario` (`@/lib/contato`). O modo "Parceiro" só com `comParceiro` (Novo cliente) |
 | O contato que aparece de uma pessoa (o do parceiro no cliente de parceiro) | `contatoExibido` (`@/lib/parceiros`) e `ViaDoParceiro` (`@/components/via-do-parceiro`) — nunca `person.email` direto onde o cliente pode ser de parceiro |
@@ -221,6 +260,7 @@ telas incomoda; em trinta, ninguém consegue mais mudar nada.
 | A forma de pagamento como o cliente vê (a prévia do envio e a ficha pública) | `FormaDePagamentoDoCliente` (`@/components/forma-de-pagamento-do-cliente`), com `formaParaOCliente` e `valorComConversao` (`@/lib/forma-do-cliente`) — o mesmo formato de `private.copia_da_forma`; a prévia e a ficha não podem divergir |
 | Enviar arquivo do navegador ao depósito e registrar | `enviarERegistrar`, `arquivoAceito`, `limparNome` (`@/lib/arquivos`) — registro recusado remove o objeto |
 | Abrir ou baixar por URL assinada | `abrirEmNovaAba` / `baixar` (`@/lib/abrir`) — a aba abre no clique; `window.open` depois de um `await` o Safari do iPhone bloqueia |
+| Saber se há rede, para travar o que precisa de internet | `useComInternet` (`@/lib/use-com-internet`) — `useSyncExternalStore` sobre `online`/`offline`, nunca `navigator.onLine` lido num efeito |
 
 Falta um? Extraia para `src/components/` na segunda cópia, não na terceira.
 

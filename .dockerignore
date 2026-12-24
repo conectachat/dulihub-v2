@@ -14,3 +14,5 @@ marca
 migration
 supabase
 .claude
+# O serviço das conversas roda direto na VPS, não no container do app.
+runner

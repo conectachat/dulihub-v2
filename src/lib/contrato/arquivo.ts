@@ -1,3 +1,5 @@
+import { semAcento } from "@/lib/texto";
+
 /**
  * O nome do Word do contrato e o cabeçalho que faz o navegador baixá-lo
  * (`/api/contratos/[versao]/word`).
@@ -16,10 +18,7 @@ export function nomeDoArquivo(nome: string): string {
 
 /** O nome em ASCII, para o navegador que não lê `filename*`: sem acento, o resto vira "_". */
 function emAscii(texto: string): string {
-  return texto
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/[^\x20-\x7e]/g, "_");
+  return semAcento(texto).replace(/[^\x20-\x7e]/g, "_");
 }
 
 /** RFC 5987: `encodeURIComponent` deixa passar `'()*!`, que ali não podem ir crus. */

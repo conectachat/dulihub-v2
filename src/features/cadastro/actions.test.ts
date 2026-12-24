@@ -41,10 +41,20 @@ const PARECIDO: ContatoParecido = {
 };
 
 /** O contato como está gravado hoje, e a gravação por `salvar_cadastro`. */
-function bancoFalso(vinculo: string | null = null) {
+function bancoFalso(
+  vinculo: string | null = null,
+  recebida: { data: { id: string } | null; error: { message: string } | null } = { data: null, error: null },
+) {
   const rpc = vi.fn(async () => ({ error: null }));
+  const fichas = {
+    eq: () => fichas,
+    not: () => fichas,
+    order: () => fichas,
+    limit: () => fichas,
+    maybeSingle: async () => recebida,
+  };
   const supabase = {
-    from: vi.fn(() => ({
+    from: vi.fn((tabela: string) => tabela === "registration_forms" ? { select: () => fichas } : ({
       select: () => ({
         eq: () => ({
           maybeSingle: async () => ({
@@ -94,7 +104,7 @@ describe("salvarCadastro › cliente de parceiro (PAR-7, critério 8)", () => {
     banco = bancoFalso("thais");
     vi.mocked(createClient).mockResolvedValue(banco.supabase as never);
 
-    const r = await salvarCadastro("p9", ficha({ full_name: "Fulano de Tal", email: "", phone: "" }));
+    const r = await salvarCadastro("p9", ficha({ full_name: "Fulano de Tal", email: "", phone: "" }), null);
 
     expect(r.error).toBeNull();
     expect(buscarParecidos).not.toHaveBeenCalled();
@@ -109,7 +119,7 @@ describe("salvarCadastro › cliente de parceiro (PAR-7, critério 8)", () => {
 describe("salvarCadastro", () => {
   it("sem mudar e-mail, DDI ou telefone, grava sem procurar parecidos", async () => {
     // O mesmo contato, redigitado: maiúscula e telefone sem máscara.
-    const r = await salvarCadastro("p9", ficha({ email: "Carla@Example.com", phone: "31999990000" }));
+    const r = await salvarCadastro("p9", ficha({ email: "Carla@Example.com", phone: "31999990000" }), null);
 
     expect(buscarParecidos).not.toHaveBeenCalled();
     expect(banco.rpc).toHaveBeenCalledWith("salvar_cadastro", expect.objectContaining({ p_person: "p9" }));
@@ -117,7 +127,7 @@ describe("salvarCadastro", () => {
   });
 
   it("mudando o telefone, procura ignorando o próprio contato e não grava", async () => {
-    const r = await salvarCadastro("p9", ficha({ phone: "31 88888-0000" }));
+    const r = await salvarCadastro("p9", ficha({ phone: "31 88888-0000" }), null);
 
     expect(buscarParecidos).toHaveBeenCalledWith(
       banco.supabase,
@@ -132,11 +142,57 @@ describe("salvarCadastro", () => {
     const r = await salvarCadastro(
       "p9",
       ficha({ phone: "31 88888-0000", [CAMPO_CONFIRMAR_PARECIDO]: "1" }),
+      null,
     );
 
     expect(buscarParecidos).not.toHaveBeenCalled();
     expect(banco.rpc).toHaveBeenCalledTimes(1);
     expect(r.error).toBeNull();
+  });
+});
+
+describe("salvarCadastro › ficha que chega com o Editar aberto", () => {
+  // O formulário manda todos os campos: gravar o que foi aberto antes da
+  // ficha apagaria o que o cliente acabou de preencher.
+  const comRecebida = (recebida: Parameters<typeof bancoFalso>[1]) => {
+    banco = bancoFalso(null, recebida);
+    vi.mocked(createClient).mockResolvedValue(banco.supabase as never);
+  };
+
+  it.each([
+    ["a primeira ficha", null],
+    ["uma ficha mais nova", "f1"],
+  ])("%s chegou: recusa e não grava", async (_, vista) => {
+    comRecebida({ data: { id: "f2" }, error: null });
+    const r = await salvarCadastro("p9", ficha({}), vista);
+
+    expect(r.fichaNova).toBe(true);
+    expect(r.error).toMatch(/cliente enviou a ficha/);
+    expect(banco.rpc).not.toHaveBeenCalled();
+  });
+
+  it("a confirmação de contato parecido não passa por cima da recusa", async () => {
+    comRecebida({ data: { id: "f2" }, error: null });
+    const r = await salvarCadastro("p9", ficha({ [CAMPO_CONFIRMAR_PARECIDO]: "1" }), null);
+
+    expect(r.fichaNova).toBe(true);
+    expect(banco.rpc).not.toHaveBeenCalled();
+  });
+
+  it("a mesma ficha que a tela mostrava: grava", async () => {
+    comRecebida({ data: { id: "f2" }, error: null });
+    const r = await salvarCadastro("p9", ficha({}), "f2");
+
+    expect(r.error).toBeNull();
+    expect(banco.rpc).toHaveBeenCalledTimes(1);
+  });
+
+  it("não conseguiu conferir: não grava", async () => {
+    comRecebida({ data: null, error: { message: "falhou" } });
+    const r = await salvarCadastro("p9", ficha({}), null);
+
+    expect(r.error).not.toBeNull();
+    expect(banco.rpc).not.toHaveBeenCalled();
   });
 });
 

@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { AtualizarEnquantoEspera } from "@/components/atualizar-enquanto-espera";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { CadastroDoContato, LinkDaFicha } from "@/features/cadastro/queries";
@@ -89,6 +90,8 @@ export function DadosCadastrais({
   return (
     // Âncora dos atalhos do CRM e da tela Início.
     <Card id="dados-cadastrais" className="scroll-mt-6">
+      {/* O cliente responde de fora: sem isto a tela fica parada no "Aguardando". */}
+      {link && !vencido ? <AtualizarEnquantoEspera /> : null}
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0">
         <div className="flex flex-wrap items-center gap-2">
           <CardTitle className="text-base">Dados cadastrais</CardTitle>
@@ -102,6 +105,7 @@ export function DadosCadastrais({
           personId={personId}
           ficha={ficha}
           dependentes={dependentes}
+          fichaRecebidaId={recebida?.id ?? null}
           semContato={parceiro !== null}
         />
       </CardHeader>

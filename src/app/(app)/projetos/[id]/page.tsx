@@ -6,6 +6,13 @@ import { QueryError } from "@/components/query-error";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { AbasNaUrl } from "@/components/abas-na-url";
 import { TabsContent } from "@/components/ui/tabs";
+import {
+  criarConversa,
+  enviarMensagem,
+  mudarPastaDaConversa,
+} from "@/features/conversas/actions";
+import { AbaConversas } from "@/features/conversas/components/aba-conversas";
+import { dadosDaAbaConversas } from "@/features/conversas/queries";
 import { equipeDaOrganizacao, paginaDoProcesso } from "@/features/pages/queries";
 import { obterProcesso, pastasDoProcesso } from "@/features/projects/queries";
 import { createClient } from "@/lib/supabase/server";
@@ -34,10 +41,12 @@ const CAMPOS_DE_DATA = [
 
 export default async function ProcessoPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ conversa?: string | string[] }>;
 }) {
-  const { id } = await params;
+  const [{ id }, { conversa: conversaPedida }] = await Promise.all([params, searchParams]);
   const { processo, etapas, status, error } = await obterProcesso(id);
 
   if (error) return <QueryError detalhe={error} />;
@@ -49,11 +58,19 @@ export default async function ProcessoPage({
     { equipe, error: erroEquipe },
     { pastas, error: erroPastas },
     { data: sessao },
+    conversas,
   ] = await Promise.all([
     paginaDoProcesso(processo.id, processo.organization_id),
     equipeDaOrganizacao(processo.organization_id),
     pastasDoProcesso(processo.id),
     supabase.auth.getUser(),
+    // Nula para quem não é da gestão do processo ou não tem robô: a aba
+    // nem aparece, e a tela fica como era.
+    dadosDaAbaConversas(
+      processo.id,
+      processo.organization_id,
+      typeof conversaPedida === "string" ? conversaPedida : null,
+    ),
   ]);
   const falha = erroPagina ?? erroEquipe ?? erroPastas;
   if (falha) return <QueryError detalhe={falha} />;
@@ -143,6 +160,7 @@ export default async function ProcessoPage({
             rotulo: `Documentos (${processo.pastas.resolvidas}/${processo.pastas.total})`,
           },
           { valor: "observacoes", rotulo: "Observações" },
+          ...(conversas ? [{ valor: "conversas", rotulo: "Conversas" }] : []),
         ]}
       >
 
@@ -177,6 +195,26 @@ export default async function ProcessoPage({
             />
           ) : null}
         </TabsContent>
+
+        {conversas ? (
+          <TabsContent value="conversas" className="pt-4">
+            {conversas.error ? (
+              <QueryError detalhe={conversas.error} />
+            ) : (
+              <AbaConversas
+                projetoId={processo.id}
+                conversas={conversas.conversas}
+                selecionada={conversas.selecionada}
+                mensagens={conversas.mensagens}
+                ultimoSinal={conversas.ultimoSinal}
+                agora={new Date().toISOString()}
+                criarConversa={criarConversa}
+                enviarMensagem={enviarMensagem}
+                mudarPastaDaConversa={mudarPastaDaConversa}
+              />
+            )}
+          </TabsContent>
+        ) : null}
       </AbasNaUrl>
     </main>
   );
