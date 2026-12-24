@@ -43,6 +43,19 @@ export function useDispensarAviso(): () => void {
   return dispensar;
 }
 
+const DispensarErro = createContext<(() => void) | null>(null);
+
+/**
+ * Para quem tira da tela o pedaço do formulário de que o erro falava: a frase
+ * sai junto. Vale só para a última resposta — a seguinte aparece normalmente,
+ * mesmo com o mesmo texto.
+ */
+export function useDispensarErro(): () => void {
+  const dispensar = useContext(DispensarErro);
+  if (!dispensar) throw new Error("useDispensarErro só funciona dentro de um FormDialog.");
+  return dispensar;
+}
+
 /**
  * Diálogo de criar ou editar: gatilho, cabeçalho, formulário, erro e rodapé.
  *
@@ -194,6 +207,9 @@ function CorpoDoFormulario<E extends ActionState>({
   // Senão a confirmação levaria um valor que ninguém conferiu (I2).
   const [alterado, setAlterado] = useState(false);
   const dispensar = () => setAlterado(true);
+  // A resposta cujo erro foi dispensado, e não um sim/não: a próxima é outro
+  // objeto, e o erro dela aparece sem ninguém precisar religar nada.
+  const [erroDispensado, setErroDispensado] = useState<E | null>(null);
 
   const acoes: AcoesDoAviso = {
     fechar,
@@ -218,11 +234,15 @@ function CorpoDoFormulario<E extends ActionState>({
       onChange={dispensar}
       className="space-y-4"
     >
-      <DispensarAviso.Provider value={dispensar}>{children}</DispensarAviso.Provider>
+      <DispensarAviso.Provider value={dispensar}>
+        <DispensarErro.Provider value={() => setErroDispensado(estado)}>
+          {children}
+        </DispensarErro.Provider>
+      </DispensarAviso.Provider>
 
       {avisoNaTela ? <Fragment key={estado.token}>{avisoNaTela}</Fragment> : null}
 
-      <FieldError mensagem={estado.error} />
+      <FieldError mensagem={erroDispensado === estado ? null : estado.error} />
 
       <DialogFooter>
         <Button type="button" variant="outline" onClick={fechar}>

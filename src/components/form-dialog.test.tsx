@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { falhou, gravou, type ActionState } from "@/lib/action-state";
 
-import { FormDialog, useDispensarAviso } from "./form-dialog";
+import { FormDialog, useDispensarAviso, useDispensarErro } from "./form-dialog";
 
 /**
  * Recusa não fecha o diálogo, nem apaga o que foi digitado (G4 da revisão de
@@ -248,5 +248,49 @@ describe("FormDialog com aviso", () => {
     fireEvent.click(screen.getByRole("button", { name: "Novo contato" }));
     await screen.findByLabelText("Nome");
     expect(screen.queryByRole("button", { name: "Confirmar" })).toBeNull();
+  });
+});
+
+/**
+ * Para quem tira da tela o pedaço do formulário de que o erro falava (a parte
+ * 2 da Nova cobrança): a frase sai junto, em vez de esperar o próximo envio.
+ */
+describe("useDispensarErro", () => {
+  function Tirar() {
+    const dispensar = useDispensarErro();
+    return (
+      <button type="button" onClick={dispensar}>
+        Tirar
+      </button>
+    );
+  }
+
+  it("esconde o erro da última resposta; a resposta seguinte aparece, mesmo igual", async () => {
+    const acao = vi.fn(async () => falhou("x"));
+    render(
+      <FormDialog acao={acao} gatilho={<button type="button">Abrir</button>} titulo="Janela">
+        <Tirar />
+      </FormDialog>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Abrir" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    expect(await screen.findByText("x")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Tirar" }));
+    expect(screen.queryByText("x")).toBeNull();
+    expect(acao).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    expect(await screen.findByText("x")).toBeInTheDocument();
+  });
+
+  it("fora de um FormDialog avisa, em vez de não fazer nada", () => {
+    function Solto() {
+      useDispensarErro();
+      return null;
+    }
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(() => render(<Solto />)).toThrow(/useDispensarErro só funciona dentro de um FormDialog/);
   });
 });
