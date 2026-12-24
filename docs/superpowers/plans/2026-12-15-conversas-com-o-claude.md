@@ -427,14 +427,14 @@ Responde, com o SDK de verdade nesta VPS, o que o plano supõe. É prova, não c
 
 Passos do Renato, guiados. Nenhum segredo passa pelo repositório nem por esta conversa.
 
-- [ ] No Supabase: criar o usuário do robô de produção (Auth, Auto Confirm) e, no SQL Editor, `insert into claude_runner_grants (owner_id, runner_user_id)` com o id do Renato e o do robô.
-- [ ] Na VPS:
+- [x] No Supabase: criar o usuário do robô de produção (Auth, Auto Confirm) e, no SQL Editor, `insert into claude_runner_grants (owner_id, runner_user_id)` com o id do Renato e o do robô.
+- [x] Na VPS:
   - clonar o repositório em `~/servicos/dulihub`;
   - criar o arquivo de ambiente da D14 com `chmod 600` (o Renato digita a senha do robô no terminal, não aqui);
   - pôr `"cleanupPeriodDays": 3650` em `~/.claude/settings.json` (D17), sem `permissions.allow` nem `defaultMode` ali;
   - instalar a unidade e `systemctl --user enable --now dulihub-conversas`.
-- [ ] Publicar versão nova é à mão: `git pull` em `~/servicos/dulihub` e `systemctl --user restart dulihub-conversas`. Fica no `runner/README.md`.
-- [ ] **Critério de aceite**, pelo celular e com o PC desligado:
+- [x] Publicar versão nova é à mão: `git pull` em `~/servicos/dulihub` e `systemctl --user restart dulihub-conversas`. Fica no `runner/README.md`.
+- [ ] **Critério de aceite**, pelo celular e com o PC desligado: *(22 a 24/dez: "Claude ligado", conversa nova, resposta aos poucos e formatada conferidos pelo Renato; faltam o teste pelo celular com o PC desligado, o arquivo em `_Claude` no OneDrive e a memória no dia seguinte)*
   - abrir um processo de NIW e ver "Claude ligado";
   - criar uma nova conversa com a pasta do cliente;
   - perguntar "quais evidências temos para o prong I?" e ver a resposta chegar aos poucos;

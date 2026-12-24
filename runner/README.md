@@ -52,6 +52,18 @@ de verdade está provado em `PROVAS.md`.
 - **No `SIGTERM`**, para de pegar perguntas e espera a atual até 25 s. O que
   ficar no meio vira "Resposta interrompida" na próxima partida.
 
+## Cuidado com a `_Claude` no OneDrive
+
+O sincronizador só **sobe** a `_Claude` da VPS para o OneDrive (`rclone copy`),
+nunca o contrário. Por isso:
+
+- **Não edite arquivos da `_Claude` pelo OneDrive** enquanto o Claude estiver
+  respondendo naquele cliente: a cópia da VPS sobe por cima na rodada seguinte.
+- **Um arquivo apagado na `_Claude` pelo OneDrive volta**, porque a cópia local
+  sobe de novo. Para apagar, peça ao Claude na conversa.
+- Os arquivos **fora** da `_Claude` nunca sobem: mudança neles só vale se for
+  feita no OneDrive, e chega ao espelho em até 10 min.
+
 ## Instalar (uma vez, na VPS)
 
 ```sh

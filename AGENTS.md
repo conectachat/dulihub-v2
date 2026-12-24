@@ -68,6 +68,33 @@ sentido offline. Enquanto o Claude responde, a tela relê a conversa a cada
 ~1 s pelo cliente de navegador, com a sessão de quem olha e a RLS decidindo.
 A aba só aparece para quem é da gestão da organização do processo e tem robô.
 
+**Exceção registrada: o robô das conversas e o espelho do OneDrive na VPS**
+(entrega Conversas, 0079, `runner/`). Quatro coisas que o resto desta base
+não faz, cada uma com a sua guarda:
+
+- **O robô é o único usuário fora de organização.** O serviço
+  `dulihub-conversas` entra no Supabase com e-mail, senha e a chave pública,
+  nunca com a chave mestra. Sem associação, a RLS de todas as tabelas de
+  negócio já não lhe mostra nada; o que ele alcança é só o que as policies da
+  0079 abrem pelo vínculo `claude_runner_grants` (as conversas de quem o
+  autorizou), e o gatilho `private.guarda_do_robo` limita o que ele muda nelas.
+  Usuário novo fora de organização não entra sem registro aqui.
+- **`claude_runner_grants` e `claude_runner_status` não têm
+  `organization_id`.** Ligam uma pessoa ao seu robô, como `profiles`; não são
+  dado de negócio. As conversas e as mensagens têm, herdado do processo.
+- **Arquivo de cliente mora nesta VPS, todo e de forma permanente.** O
+  espelho `~/projetos/clientes-duli/Clientes/` tem todas as pastas do OneDrive
+  do Renato. A proteção é o disco da VPS e a **cerca** do serviço (`runner/src/cerca.ts`,
+  gancho `PreToolUse` mais `canUseTool`, decidindo pelo `realpath`): o Claude
+  lê só a pasta do cliente da conversa e as skills, escreve só em `_Claude`, e
+  só as `_Claude` sobem ao OneDrive. Isso não muda a regra do aparelho:
+  arquivo de cliente continua não indo ao espelho do navegador.
+- **`runner/` fica fora da montagem do app**: `exclude` no `tsconfig.json`,
+  `globalIgnores` no lint e linha no `.dockerignore`, com `package.json`,
+  `bun.lock` (gerado pelo bun 1.3.14 do CI) e testes próprios, e passo
+  próprio no CI. Nada de `src/` importa de `runner/`, nem o contrário. Não
+  publica com o `push`: publica-se à mão na VPS (`runner/README.md`).
+
 **`getUser()`, nunca `getSession()`** para decidir permissão. `getSession()`
 apenas lê o cookie, que o cliente pode forjar. `getUser()` revalida no servidor.
 A exceção é `src/lib/local/usuario.ts`, que usa `getSession` para saber **qual
@@ -161,6 +188,7 @@ src/
   components/ui/          shadcn/ui, não editar à mão
   lib/local/              espelho, fila, sobreposição e sincronia
   lib/supabase/           os quatro clientes
+runner/                   serviço das conversas na VPS — fora da montagem do app
 ```
 
 Tela migrada não tem `actions.ts` nem `queries.ts`: quando a última tela de um

@@ -627,6 +627,45 @@ parceiro (engano vai para a lixeira); apagar parceiro; totais por parceiro.
 - Um membro da organização-parceira não enxerga nada do cliente marcado com ela.
 - A organização de teste nunca aparece para a conta do Renato.
 
+### 7.18 Conversas com o Claude (desenhado em 15/dez, no ar em 22/dez)
+
+O Renato montava cada caso num projeto do Claude chat, longe do DuliHub e sem
+enxergar a pasta de evidências do cliente. Agora cada processo tem a aba
+**Conversas**: o Claude lê a pasta do cliente no OneDrive, pesquisa na web e
+salva o que cria na subpasta `_Claude`, pelo celular, com o PC desligado.
+Quem responde é o serviço `dulihub-conversas`, na VPS (§12.1), com o login da
+assinatura do Renato. Desenho:
+`docs/superpowers/specs/2026-12-15-conversas-com-o-claude-design.md`; plano,
+com as decisões D1 a D19: `docs/superpowers/plans/2026-12-15-conversas-com-o-claude.md`.
+
+| ID | Requisito | Pri. | Estado |
+|---|---|---|---|
+| CNV-1 | **Aba Conversas** no processo, só para quem é da gestão da organização do processo **e** tem um robô autorizado (hoje, só o Renato). Lista de conversas, nova conversa, mensagens; no celular, uma coluna. Cada conversa é de quem a criou: ninguém mais a lê, nem da gestão | P0 | ✅ |
+| CNV-2 | **Nova conversa** pede o nome da pasta do cliente, já preenchido com o da última conversa do processo; o título é o começo da primeira mensagem. A pasta se corrige depois pelo lápis | P0 | ✅ |
+| CNV-3 | **Achar a pasta** nas quatro pastas de status do espelho: o nome exato primeiro; sem ele, sem o número da frente, sem diferenciar maiúscula e acento, com as palavras inteiras e em sequência. Duas pastas possíveis, nenhuma, ou só a `_Claude` sobrando: erro na mensagem com a frase do motivo (e as sugestões de nomes parecidos) | P0 | ✅ |
+| CNV-4 | **Resposta aos poucos**: "Na fila…", "Respondendo…" e o texto crescendo a cada ~1 s; a resposta do Claude formatada (negrito, títulos, listas, tabelas, links), sem HTML cru; enviar fica travado enquanto ele responde | P0 | ✅ |
+| CNV-5 | **"Claude ligado / desligado"** pelo sinal de vida (desligado sem sinal há mais de 90 s). Desligado, a mensagem fica guardada e é respondida quando ele voltar. Sem internet no aparelho: "Conversas precisam de internet." | P0 | ✅ |
+| CNV-6 | **O Claude só lê a pasta do cliente** (e as skills da Duli) e **só escreve em `_Claude`**: o resto do disco da VPS, os outros clientes e os originais ficam fora, pela cerca do serviço. Pesquisa e abertura de páginas liberadas, menos endereços internos | P0 | ✅ |
+| CNV-7 | **Arquivo em texto e em Word**: o que o Claude salva em `.md` na `_Claude` ganha uma cópia `.docx` e sobe ao OneDrive na sincronização seguinte (até 10 min) | P0 | 🟡 a conferir pelo Renato |
+| CNV-8 | **A conversa lembra**: a mensagem seguinte, mesmo dias depois, continua do ponto em que parou; se a sessão se perder, a resposta avisa que começou outra | P0 | 🟡 a conferir pelo Renato |
+| CNV-9 | **Nunca a API paga**: o serviço não sobe com chave de API, Bedrock, Vertex ou outro endereço da API no ambiente, e para se o Claude não estiver na assinatura | P0 | ✅ |
+| CNV-10 | **Serviço reiniciado no meio** de uma resposta: ela vira "Resposta interrompida — envie de novo.", com o texto que chegou; resposta com mais de 30 min é encerrada | P1 | ✅ |
+
+**Fora (Fase 2 em diante):** aprovar na tela antes de mexer em arquivo; skills
+que rodam programas; Word com o layout da Duli e PDF; anexar arquivo pelo
+celular; usar os arquivos da aba Documentos; renomear e apagar conversa;
+"parar resposta"; outras pessoas da gestão, parceiros e outras organizações.
+
+**Critério de aceite:** pelo celular, com o PC desligado, o Renato abre um
+processo de NIW e vê "Claude ligado"; cria uma conversa com a pasta do
+cliente; pergunta "quais evidências temos para o prong I?" e vê a resposta
+chegar aos poucos; pede "salve um resumo em arquivo" e acha o `.md` e o
+`.docx` em `_Claude` no OneDrive depois da sincronização seguinte; no dia
+seguinte, manda outra mensagem e vê que o Claude lembra da primeira.
+Antimetas: nenhum uso da API paga no dia; nenhum arquivo fora de `_Claude`
+alterado no OneDrive; nenhuma outra pessoa lendo as conversas; o robô
+comprometido não alcança clientes, financeiro nem processos.
+
 ---
 
 ## 8. Requisitos não funcionais
@@ -634,7 +673,7 @@ parceiro (engano vai para a lixeira); apagar parceiro; totais por parceiro.
 | Tema | Requisito |
 |---|---|
 | Segurança | Isolamento por organização garantido no banco e provado por teste a cada mudança. Toda porta sem login que lê ou grava dados de cliente está listada em §12.2 e em `src/proxy.ts`, faz uma coisa só e é conferida por segredo: hoje só a ficha, por token de uso único; o aviso do ZapSign entra como a segunda (7.5, Q14) |
-| Dados pessoais (LGPD) | CPF, RG, passaporte e documentos só para quem precisa — **hoje a cópia offline leva a ficha inteira de todo contato para cada aparelho da equipe (I13)**; aceite do lead guardado com o texto aceito, sem a equipe poder reescrever (hoje pode — I11); arquivos em depósito privado com link temporário; pedido do titular atendido por anonimização (CON-7) |
+| Dados pessoais (LGPD) | CPF, RG, passaporte e documentos só para quem precisa — **hoje a cópia offline leva a ficha inteira de todo contato para cada aparelho da equipe (I13)**; aceite do lead guardado com o texto aceito, sem a equipe poder reescrever (hoje pode — I11); arquivos em depósito privado com link temporário; pedido do titular atendido por anonimização (CON-7). **Os arquivos de todos os clientes ficam na VPS de forma permanente**, no espelho do OneDrive (7.18, §12.1), protegidos pelo disco da VPS e pela cerca do serviço; as conversas e as cópias de arquivo que o Claude Code guarda ficam em `~/.claude` por 10 anos (`cleanupPeriodDays: 3650`), e o que o Claude lê vai à Anthropic, como já ia no Claude chat |
 | Disponibilidade | Falha de leitura aparece como falha; nunca como lista vazia ou "tudo em dia" |
 | Celular | Toda tela funciona no celular, inclusive o que no computador se faz arrastando |
 | Desempenho | Telas abrem em até ~2 s com os dados atuais (76 contatos, dezenas de processos) |
@@ -755,10 +794,12 @@ virar código; se não couber, a arquitetura muda primeiro, aqui.
 |---|---|---|
 | **Aparelho** (navegador, celular ou computador) | Na mão de quem usa | Desenha as telas. Guarda a **casca** das telas para abrir sem internet (service worker), a **cópia** do servidor (espelho, IndexedDB, uma por usuário) e a **fila** do que foi gravado e ainda não subiu (banco separado da cópia) |
 | **App** (Next.js 16, num container Docker) | **VPS Hostinger**, painel Easypanel — projeto `dulihub`, serviço `app` | Monta as páginas, roda as ações de gravar (Server Actions) com a sessão de quem clicou, e manda para o login quem não está logado |
+| **Serviço das conversas** (`dulihub-conversas`, `runner/`, com `bun`) | **Mesma VPS**, fora do Docker: serviço systemd do usuário `plural`, código num clone do repositório em `~/servicos/dulihub` | Responde a aba Conversas (7.18): entra no Supabase como o **robô**, pega as mensagens pendentes, roda o Claude pelo Agent SDK com o login da assinatura do Renato e grava a resposta. Fica fora da montagem do app (nem `tsc`, nem lint, nem `.dockerignore` o incluem) |
+| **Espelho do OneDrive** e sincronizador (`clientes-duli-sync`) | **Mesma VPS**: `~/projetos/clientes-duli/Clientes/`, com as quatro pastas de status | Cópia permanente de **todas** as pastas de clientes do OneDrive pessoal do Renato, atualizada pelo `rclone` a cada 10 min. Na mesma rodada, cria o `.docx` de cada `.md` novo em `_Claude` e sobe **só** as `_Claude`; nada mais sai da VPS para o OneDrive |
 | **Banco, login, arquivos e tempo real** | **Supabase** na nuvem, projeto `xigmtofpmfqeehhcdasf` | Postgres com as regras de acesso (RLS) e gatilhos; login por e-mail e senha; arquivos em depósitos privados (`documentos`, `observacoes`); canal em tempo real das Observações |
 | **Código** | GitHub, `conectachat/dulihub-v2` | Guarda as versões. A cada envio, roda os testes (unidade, RLS, fumaça) |
 | **Endereço** | DNS na HostGator | `app.duliconsulting.com` → VPS. `login.duliconsulting.com` → app antigo, até a virada (§9) |
-| **Variáveis e segredos** | Easypanel (Ambiente do `app`) e GitHub (Secrets) | No Easypanel, só as duas chaves públicas do Supabase, que entram no build. No GitHub, as mesmas mais as senhas das contas de teste, para o CI. Nenhuma chave mestra no app; a da cópia (OPS-1) mora só onde a cópia roda. O interruptor de emergência `SW_DESLIGAR=1`, no Ambiente do Easypanel, faz os navegadores apagarem a casca guardada (§12.8) |
+| **Variáveis e segredos** | Easypanel (Ambiente do `app`) e GitHub (Secrets) | No Easypanel, só as duas chaves públicas do Supabase, que entram no build. No GitHub, as mesmas mais as senhas das contas de teste, para o CI. Nenhuma chave mestra no app; a da cópia (OPS-1) mora só onde a cópia roda. O interruptor de emergência `SW_DESLIGAR=1`, no Ambiente do Easypanel, faz os navegadores apagarem a casca guardada (§12.8). O serviço das conversas lê o endereço e a chave pública do Supabase e o e-mail e a senha do robô de `~/.config/dulihub-conversas/ambiente` (`chmod 600`, só na VPS); o login do Claude mora em `~/.claude` e o do OneDrive na configuração do `rclone`, ambos na VPS |
 
 O banco **não** mora na VPS de propósito: cópia, atualização e segurança do
 banco ficam com o Supabase, e um problema no servidor não leva os dados
@@ -771,12 +812,22 @@ aparelho ──páginas e ações──▶ app (VPS) ──sessão de quem clico
 aparelho ──fila, cópia, tempo real, arquivos──────────────────────▶ Supabase
 cliente sem login ──ficha (/cadastro/<token>)──▶ app ──porta anônima──▶ Supabase
 GitHub ──envio no main──▶ Easypanel monta o Dockerfile ──▶ app novo no ar
+serviço das conversas (VPS) ──login do robô──▶ Supabase
+serviço das conversas ──Agent SDK, assinatura──▶ Claude (Anthropic)
+espelho (VPS) ◀──rclone a cada 10 min──▶ OneDrive (só as `_Claude` sobem)
 ```
 
 - **Ninguém usa a chave mestra do Supabase** (service role): nem o app nem o
   aparelho. Toda leitura e gravação passa pela RLS com a sessão de quem está
   usando. A chave mestra só existe para scripts rodados à mão e para a cópia
   de segurança (OPS-1), que não roda dentro do app.
+- **O robô das conversas fala com o Supabase só pela RLS**, como qualquer
+  pessoa: e-mail, senha e a chave pública, nunca a chave mestra. Ele não é
+  membro de organização nenhuma, então não enxerga clientes, processos nem
+  financeiro; o que ele alcança são as conversas de quem o autorizou
+  (`claude_runner_grants`, criada à mão no painel), e nelas só muda o
+  andamento e a resposta (`docs/banco.md` §2.8). Bloquear o usuário dele no
+  Supabase corta tudo.
 - A única porta sem login para **gravar** é a ficha de cadastro: duas funções
   do banco, por token de uso único (migration 0035). Rotas que o app abre sem
   login: `/login`, `/cadastro/`, `/offline`, `/sw.js`, o manifesto e
@@ -812,8 +863,8 @@ tabela — quem lê, quem grava — está em `docs/banco.md`.
 | Tema | Hoje | Depois |
 |---|---|---|
 | **Fila** | A fila do aparelho: gravação offline sobe em ordem quando a rede volta; queda de rede espera, recusa vira conflito visível (`src/lib/local/fila.ts`). No servidor não há fila | — |
-| **Tarefas agendadas** | Uma, no banco: `limpar-lapides` (pg_cron, todo dia às 04:17 UTC, migration 0031) apaga lápides com mais de 90 dias. No aparelho, a sincronia tenta subir a fila a cada minuto enquanto o app está aberto (não é tarefa do servidor). Na VPS, nenhuma | Cópia de segurança diária (OPS-1) e monitor de queda (OPS-2). Toda tarefa nova entra aqui com: onde roda, horário em UTC e quem fica sabendo se falhar |
-| **Sistemas de fora** | Só o Supabase | ZapSign (7.5, Q14), nota fiscal (REC-8), agenda, n8n e e-mail (7.12); **um servidor de e-mail próprio (SMTP)**, com SPF/DKIM no DNS da HostGator, para convite e "esqueci a senha" (USU-1, USU-3) — o e-mail padrão do Supabase não serve para isso. Cada um entra aqui quando for desenhado |
+| **Tarefas agendadas** | Uma, no banco: `limpar-lapides` (pg_cron, todo dia às 04:17 UTC, migration 0031) apaga lápides com mais de 90 dias. No aparelho, a sincronia tenta subir a fila a cada minuto enquanto o app está aberto (não é tarefa do servidor). Na VPS, duas, fora do Docker: o **sincronizador do espelho** (`clientes-duli-sync.timer`, 10 min depois do fim da rodada anterior, e também disparado pelo serviço das conversas ao terminar cada resposta), que traz o OneDrive e sobe as `_Claude`; e o **sinal de vida** do serviço das conversas (a cada 30 s, em `claude_runner_status`). Se o sincronizador falhar, ninguém é avisado: o sinal é o arquivo não aparecer no OneDrive (`journalctl --user -u clientes-duli-sync`). Se o serviço parar, a aba mostra "Claude desligado" | Cópia de segurança diária (OPS-1) e monitor de queda (OPS-2). Toda tarefa nova entra aqui com: onde roda, horário em UTC e quem fica sabendo se falhar |
+| **Sistemas de fora** | O Supabase; o **Claude** (Anthropic), pelo Claude Code/Agent SDK com o login da assinatura do Renato — nunca a API paga por uso; e o **OneDrive** pessoal do Renato, pelo `rclone`. Os dois só pelo serviço das conversas e pelo sincronizador, na VPS; o app não fala com nenhum deles | ZapSign (7.5, Q14), nota fiscal (REC-8), agenda, n8n e e-mail (7.12); **um servidor de e-mail próprio (SMTP)**, com SPF/DKIM no DNS da HostGator, para convite e "esqueci a senha" (USU-1, USU-3) — o e-mail padrão do Supabase não serve para isso. Cada um entra aqui quando for desenhado |
 
 ### 12.6 Ambientes
 
@@ -848,6 +899,12 @@ um banco de teste resolve as três (Q13).
    no mesmo commit.
 5. Voltar atrás: `git revert` e `push` republicam a versão anterior.
    Migration não volta: corrige-se com outra.
+6. **O serviço das conversas não publica sozinho.** O `push` só muda o app;
+   quando `runner/` mudar, publica-se à mão na VPS: `git pull` em
+   `~/servicos/dulihub`, `bun install --frozen-lockfile` em `runner/` e
+   `systemctl --user restart dulihub-conversas`. O `restart` dá até 25 s
+   para a resposta em andamento terminar; o que ficar no meio vira
+   "Resposta interrompida — envie de novo." (`runner/README.md`).
 
 ### 12.8 Operação — quem cuida do servidor e o que fazer se cair
 
@@ -856,6 +913,8 @@ um banco de teste resolve as três (Q13).
 | Saber que caiu | Monitor de fora em `/api/versao`, a cada 5 minutos, avisando o Renato (OPS-2, ⬜). Hoje a equipe descobre ao tentar usar |
 | Onde ver o que aconteceu | Easypanel → `app`: **Implantações** (montagem) e **Logs** (o app rodando) |
 | O app caiu | 1. Easypanel → `app` → reiniciar. 2. Se não voltar, `git revert` do último commit e `push`. 3. Se a VPS inteira caiu, o painel da Hostinger. 4. Se o problema for a casca guardada nos navegadores, `SW_DESLIGAR=1` no Ambiente do Easypanel e implantar de novo |
+| "Claude desligado" na aba | 1. Na VPS, `systemctl --user status dulihub-conversas` e `journalctl --user -u dulihub-conversas`. 2. `systemctl --user restart dulihub-conversas`. 3. Saiu com 78, ele não volta sozinho: chave de API no ambiente ou Claude fora da assinatura (o motivo está no `journalctl`); corrigir e reiniciar. 4. Login do Claude vencido: `claude` na VPS, `/login`. As mensagens enviadas nesse meio-tempo esperam e são respondidas quando ele voltar |
+| Arquivo do Claude não chegou ao OneDrive | `journalctl --user -u clientes-duli-sync`; o `rclone` pode precisar de login de novo (`rclone config reconnect <remoto>:`). O arquivo continua no espelho e sobe na rodada seguinte |
 | Certificado (HTTPS) | Let's Encrypt pelo Easypanel, renovado sozinho. Domínio novo: primeiro o DNS apontando para a VPS, depois o domínio no Easypanel com o resolvedor **escrito** `letsencrypt` (o cinza é só sugestão). Se o certificado não sair (o navegador avisa "conexão não particular"), Configurações → Geral → Traefik → Reiniciar — foi o que destravou o `app.duliconsulting.com` em 17/nov, depois de uma tentativa que falhou enquanto o DNS ainda apontava para a Vercel |
 | Manutenção | Atualizar o Easypanel e o sistema da VPS, e limpar imagens antigas do Docker, uma vez por mês — Renato, com roteiro. Cópia da própria VPS (snapshot da Hostinger): a decidir |
 | Acesso | Quem entra na Hostinger, no Easypanel, no Supabase e no GitHub, e com verificação em duas etapas (Q15) |
