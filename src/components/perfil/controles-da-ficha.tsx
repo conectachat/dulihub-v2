@@ -42,19 +42,34 @@ export function EditarCadastro({
   personId,
   ficha,
   dependentes,
+  fichaRecebidaId,
   semContato = false,
 }: {
   personId: string;
   ficha: CadastroDoContato["ficha"];
   dependentes: CadastroDoContato["dependentes"];
+  /** A ficha do cliente que a tela mostra agora. Nulo: nenhuma chegou. */
+  fichaRecebidaId: string | null;
   /** Cliente de parceiro (PAR-7): a ficha sem e-mail, DDI e telefone. */
   semContato?: boolean;
 }) {
   const [aberto, setAberto] = useState(false);
+  // Congelada ao abrir: a página pode ser relida por baixo do diálogo, e o que
+  // conta é a ficha que estava na tela quando os campos foram preenchidos.
+  const [fichaVista, setFichaVista] = useState<string | null>(null);
+  const [fichaNova, setFichaNova] = useState(false);
   const router = useRouter();
 
+  function mudar(abrir: boolean) {
+    if (abrir) setFichaVista(fichaRecebidaId);
+    // Recusado porque a ficha chegou: ao fechar, a tela mostra os dados dela.
+    else if (fichaNova) router.refresh();
+    setFichaNova(false);
+    setAberto(abrir);
+  }
+
   return (
-    <Dialog open={aberto} onOpenChange={setAberto}>
+    <Dialog open={aberto} onOpenChange={mudar}>
       <DialogTrigger asChild>
         <Button variant="outline" size="sm" className="rounded-xl">
           <Pencil className="mr-1 h-4 w-4" />
@@ -77,8 +92,12 @@ export function EditarCadastro({
           semContato={semContato}
           inicial={ficha}
           dependentes={dependentes}
-          enviar={(formData) => salvarCadastro(personId, formData)}
-          aoGravar={() => setAberto(false)}
+          enviar={async (formData) => {
+            const estado = await salvarCadastro(personId, formData, fichaVista);
+            if (estado.fichaNova) setFichaNova(true);
+            return estado;
+          }}
+          aoGravar={() => mudar(false)}
           aviso={(estado, { reenviarCom }) =>
             estado.parecidos?.length ? (
               // Edição: sem "Restaurar" — restaurar o outro deixaria dois
@@ -97,7 +116,7 @@ export function EditarCadastro({
           rotuloDoEnvio="Salvar"
           rotuloEnviando="Salvando..."
           rodape={
-            <Button type="button" variant="outline" onClick={() => setAberto(false)}>
+            <Button type="button" variant="outline" onClick={() => mudar(false)}>
               Cancelar
             </Button>
           }

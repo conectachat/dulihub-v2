@@ -1,7 +1,9 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import type { CadastroDoContato } from "@/features/cadastro/queries";
+
+import { salvarCadastro } from "@/features/cadastro/actions";
 
 import { DadosCadastrais } from "./dados-cadastrais";
 
@@ -96,6 +98,43 @@ function montar(cadastro: Partial<CadastroDoContato>) {
     />,
   );
 }
+
+describe("Editar com a ficha chegando no meio", () => {
+  it("manda a ficha vista ao abrir, mostra a recusa e relê a página ao fechar", async () => {
+    navegador.refresh.mockClear();
+    vi.mocked(salvarCadastro).mockResolvedValue({
+      error: "O cliente enviou a ficha.",
+      fichaNova: true,
+    });
+    const cartao = (cadastro: Partial<CadastroDoContato>) => (
+      <DadosCadastrais
+        personId="p1"
+        cadastro={{
+          ficha: { ...VAZIA, email: "ana@example.com" },
+          dependentes: [],
+          fichaRecebida: null,
+          linkAtual: null,
+          ...cadastro,
+        }}
+        origem={ORIGEM}
+        agora={AGORA}
+      />
+    );
+    const { rerender } = render(cartao({ linkAtual: link() }));
+    fireEvent.click(screen.getByRole("button", { name: /Editar/ }));
+    // A página é relida por baixo do diálogo: vale o que se viu ao abrir.
+    rerender(cartao({ fichaRecebida: recebida() }));
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+
+    await waitFor(() => expect(screen.getByText("O cliente enviou a ficha.")).toBeTruthy());
+    expect(salvarCadastro).toHaveBeenCalledWith("p1", expect.any(FormData), null);
+    expect(navegador.refresh).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(navegador.refresh).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
 
 describe("DadosCadastrais", () => {
   it("sem dado nenhum, diz isso e oferece o link", () => {
