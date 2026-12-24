@@ -1,11 +1,13 @@
 "use client";
 
+import type { z } from "zod";
+
 import { falhou, gravou, type ActionState } from "@/lib/action-state";
 import { novoId } from "@/lib/id";
 import type { BancoLocal } from "@/lib/local/banco";
 import { armazemDaFila, type BancoDaFila } from "@/lib/local/banco-da-fila";
 import { lerTabela, pendentesDaFila } from "@/lib/local/leitura";
-import { dependeDe, enfileirar, type ItemDaFila, type Operacao } from "@/lib/local/fila";
+import { dependeDe, enfileirar, enfileirarJuntos, type ItemDaFila } from "@/lib/local/fila";
 import { organizacaoLocal } from "@/lib/local/organizacao-local";
 import { motivoDoPrazo, validadeDoEspelho } from "@/lib/local/sessao";
 import {
@@ -66,10 +68,10 @@ async function naFila(ctx: Contexto): Promise<ItemDaFila[]> {
 
 async function gravarLocal(
   ctx: Contexto,
-  nova: { alvo: string; passos: Operacao[]; rotulo: string; depende?: string[] },
+  ...novas: Parameters<typeof enfileirar>[1][]
 ): Promise<ActionState> {
   try {
-    await enfileirar(armazemDaFila(ctx.fila), nova);
+    await enfileirarJuntos(armazemDaFila(ctx.fila), novas);
   } catch (erro) {
     return falhou(
       `Não foi possível guardar a alteração neste aparelho. ${
@@ -82,22 +84,81 @@ async function gravarLocal(
   return gravou();
 }
 
+const FORMATO = "A cobrança veio num formato inválido.";
+
+/** O que distingue as duas cobranças na lista, quando há uma por moeda. */
+const SUFIXO: Record<string, string> = { USD: " (US$)", BRL: " (R$)" };
+
+/** Os campos cujo erro é de uma parte, e não da cobrança inteira. */
+const DA_PARTE = ["amount", "list_amount", "parcelas"];
+
+/**
+ * As partes da janela, uma por moeda, em campos repetidos do mesmo nome e na
+ * ordem da tela. Quem conta as partes é `parcelas`. Nulo: não é um envio que
+ * a janela faça.
+ */
+function partesDoFormulario(formData: FormData) {
+  const amounts = formData.getAll("amount");
+  const tabelas = formData.getAll("list_amount");
+  const moedas = formData.getAll("currency");
+  const planos = formData.getAll("parcelas");
+
+  const n = planos.length;
+  if (n > 2 || amounts.length !== n) return null;
+  if (tabelas.length !== 0 && tabelas.length !== n) return null;
+  // Com uma parte, a moeda pode faltar (vale real); com duas, não.
+  if (moedas.length !== n && !(n < 2 && moedas.length === 0)) return null;
+
+  return Array.from({ length: Math.max(n, 1) }, (_, i) => ({
+    amount: amounts[i] ?? null,
+    list_amount: tabelas[i] ?? null,
+    currency: String(moedas[i] ?? "BRL"),
+    parcelas: planos[i] ?? null,
+  }));
+}
+
+/**
+ * Uma cobrança por parte: com duas moedas são duas cobranças independentes,
+ * guardadas juntas neste aparelho (ou as duas, ou nenhuma).
+ */
 export async function criarCobranca(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  const parsed = cobrancaSchema.safeParse({
-    person_id: formData.get("person_id"),
-    title: formData.get("title"),
-    amount: formData.get("amount"),
-    list_amount: formData.get("list_amount"),
-    currency: formData.get("currency") ?? "BRL",
-    parcelas: formData.get("parcelas"),
-    project_id: formData.get("project_id"),
-  });
-  if (!parsed.success) return falhou(parsed.error.issues[0].message);
+  const partes = partesDoFormulario(formData);
+  if (!partes) return falhou(FORMATO);
+  const duas = partes.length === 2;
 
-  const dados = parsed.data;
+  // O nome é conferido antes do sufixo: depois dele, um nome em branco já não
+  // parece em branco, e o limite digitável é menor que o do banco.
+  const nome = String(formData.get("title") ?? "").trim();
+  if (duas) {
+    if (!nome) return falhou("Informe o que está sendo cobrado");
+    const limite = 120 - Math.max(...Object.values(SUFIXO).map((s) => s.length));
+    if (nome.length > limite) {
+      return falhou(`O nome da cobrança é longo demais. Use até ${limite} caracteres.`);
+    }
+    if (partes[0].currency === partes[1].currency) {
+      return falhou("Cada parte precisa de uma moeda diferente.");
+    }
+  }
+
+  const cobrancas: z.output<typeof cobrancaSchema>[] = [];
+  for (const [i, parte] of partes.entries()) {
+    const parsed = cobrancaSchema.safeParse({
+      ...parte,
+      person_id: formData.get("person_id"),
+      title: duas ? `${nome}${SUFIXO[parte.currency] ?? ""}` : formData.get("title"),
+      project_id: formData.get("project_id"),
+    });
+    if (!parsed.success) {
+      const [erro] = parsed.error.issues;
+      const prefixo = duas && DA_PARTE.includes(String(erro.path[0])) ? `Parte ${i + 1}: ` : "";
+      return falhou(`${prefixo}${erro.message}`);
+    }
+    cobrancas.push(parsed.data);
+  }
+
   const ctx = await contexto();
   if ("erro" in ctx) return falhou(ctx.erro);
 
@@ -105,33 +166,36 @@ export async function criarCobranca(
   // parceiro cobrado pela Duli continua do parceiro. A função tira a mesma
   // no banco; aqui ela serve à sobreposição (D3).
   const pessoas = await lerTabela(ctx.banco, "people", await pendentesDaFila(ctx.fila));
-  const organizacao = pessoas.find((p) => p.id === dados.person_id)?.organization_id;
+  const organizacao = pessoas.find((p) => p.id === cobrancas[0].person_id)?.organization_id;
   if (typeof organizacao !== "string") return falhou("Cliente não encontrado neste aparelho.");
 
-  const id = novoId();
-  return gravarLocal(ctx, {
-    alvo: id,
-    rotulo: `Criar a cobrança ${dados.title}`,
-    passos: [
-      {
-        tipo: "rpc",
-        nome: "criar_cobranca",
-        args: {
-          p_cobranca: {
-            id,
-            organization_id: organizacao,
-            person_id: dados.person_id,
-            project_id: dados.project_id,
-            title: dados.title,
-            amount: dados.amount,
-            list_amount: dados.list_amount,
-            currency: dados.currency,
+  const novas = cobrancas.map((dados) => {
+    const id = novoId();
+    return {
+      alvo: id,
+      rotulo: `Criar a cobrança ${dados.title}`,
+      passos: [
+        {
+          tipo: "rpc" as const,
+          nome: "criar_cobranca",
+          args: {
+            p_cobranca: {
+              id,
+              organization_id: organizacao,
+              person_id: dados.person_id,
+              project_id: dados.project_id,
+              title: dados.title,
+              amount: dados.amount,
+              list_amount: dados.list_amount,
+              currency: dados.currency,
+            },
+            p_parcelas: paraEnvio(dados.parcelas, organizacao),
           },
-          p_parcelas: paraEnvio(dados.parcelas, organizacao),
         },
-      },
-    ],
+      ],
+    };
   });
+  return gravarLocal(ctx, ...novas);
 }
 
 /**

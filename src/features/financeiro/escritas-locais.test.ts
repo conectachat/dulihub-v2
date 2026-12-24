@@ -22,6 +22,7 @@ const ERICK = "44444444-4444-4444-8444-444444444444";
 const OUTRA_ORG = "33333333-3333-4333-8333-333333333333";
 const P1 = "88888888-8888-4888-8888-888888888881";
 const P2 = "88888888-8888-4888-8888-888888888882";
+const P3 = "88888888-8888-4888-8888-888888888883";
 const COBRANCA = "99999999-9999-4999-8999-999999999999";
 
 vi.mock("@/lib/supabase/client", () => ({
@@ -256,6 +257,139 @@ describe("criarCobranca", () => {
 
     expect(estado.error).toMatch(/sem sincronizar/i);
     expect(await fila.fila.count()).toBe(0);
+  });
+});
+
+/** As duas partes como a janela manda: campos repetidos, na ordem da tela. */
+function duasPartes(extra: Record<string, string[]> = {}) {
+  const campos: Record<string, string[]> = {
+    person_id: [ERICK],
+    title: ["EB-1A — honorários"],
+    amount: ["3.000,00", "10.000,00"],
+    list_amount: ["", ""],
+    currency: ["USD", "BRL"],
+    parcelas: [
+      plano([P1, 3000, "2026-12-28", "cripto"]),
+      plano([P2, 5000, "2026-12-28"], [P3, 5000, "2027-01-28"]),
+    ],
+    ...extra,
+  };
+  const dados = new FormData();
+  for (const [k, valores] of Object.entries(campos)) {
+    for (const v of valores) dados.append(k, v);
+  }
+  return dados;
+}
+
+/** Os dois itens da fila, o da parte em dólar primeiro. */
+async function doisRpcs() {
+  const itens = await fila.fila.toArray();
+  expect(itens).toHaveLength(2);
+  const lidos = itens.map((item) => {
+    expect(item.passos).toHaveLength(1);
+    const passo = item.passos[0];
+    if (passo.tipo !== "rpc") throw new Error("O passo devia ser rpc.");
+    return {
+      item,
+      nome: passo.nome,
+      cobranca: passo.args.p_cobranca as Record<string, unknown>,
+      parcelas: passo.args.p_parcelas as Record<string, unknown>[],
+    };
+  });
+  const peso = (l: (typeof lidos)[number]) => (l.cobranca.currency === "USD" ? 0 : 1);
+  return lidos.sort((a, b) => peso(a) - peso(b));
+}
+
+describe("criarCobranca em duas moedas (REC-13)", () => {
+  it("duas partes viram duas cobranças, cada uma no seu item", async () => {
+    const estado = await criarCobranca({ error: null }, duasPartes());
+
+    expect(estado.error).toBeNull();
+    const lidos = await doisRpcs();
+    for (const { item, nome, cobranca } of lidos) {
+      expect(nome).toBe("criar_cobranca");
+      expect(item.alvo).toBe(cobranca.id);
+      expect(item.depende).toEqual([]);
+      expect(item.rotulo).toBe(`Criar a cobrança ${cobranca.title}`);
+      expect(cobranca.organization_id).toBe(OUTRA_ORG);
+    }
+    expect(lidos.map((l) => [l.cobranca.title, l.cobranca.currency, l.cobranca.amount])).toEqual([
+      ["EB-1A — honorários (US$)", "USD", 3000],
+      ["EB-1A — honorários (R$)", "BRL", 10000],
+    ]);
+    expect(lidos.map((l) => l.parcelas.map((p) => p.amount))).toEqual([[3000], [5000, 5000]]);
+  });
+
+  it.each([
+    ["1ª", ["2.000,00", ""], "Parte 1: O valor de tabela não pode ser menor que o valor cobrado"],
+    ["2ª", ["", "9.000,00"], "Parte 2: O valor de tabela não pode ser menor que o valor cobrado"],
+  ])("erro na %s parte diz qual é, e nada entra na fila", async (_nome, list_amount, frase) => {
+    const estado = await criarCobranca({ error: null }, duasPartes({ list_amount }));
+
+    expect(estado.error).toBe(frase);
+    expect(await fila.fila.count()).toBe(0);
+  });
+
+  it.each([
+    ["duas na mesma moeda", { currency: ["BRL", "BRL"] }, "Cada parte precisa de uma moeda diferente."],
+    ["três planos", { parcelas: ["[]", "[]", "[]"] }, "A cobrança veio num formato inválido."],
+    ["um valor para dois planos", { amount: ["3.000,00"] }, "A cobrança veio num formato inválido."],
+    ["dois valores para um plano", { parcelas: ["[]"] }, "A cobrança veio num formato inválido."],
+    ["uma moeda para duas partes", { currency: ["USD"] }, "A cobrança veio num formato inválido."],
+  ])("%s: recusa e fila vazia", async (_nome, extra, frase) => {
+    const estado = await criarCobranca({ error: null }, duasPartes(extra));
+
+    expect(estado.error).toBe(frase);
+    expect(await fila.fila.count()).toBe(0);
+  });
+
+  it.each([
+    ["x".repeat(115), "O nome da cobrança é longo demais. Use até 114 caracteres."],
+    ["   ", "Informe o que está sendo cobrado"],
+  ])("nome que não serve (%#): sem \"Parte\", fila vazia", async (title, frase) => {
+    const estado = await criarCobranca({ error: null }, duasPartes({ title: [title] }));
+
+    expect(estado.error).toBe(frase);
+    expect(await fila.fila.count()).toBe(0);
+  });
+
+  it("nome de 114 caracteres passa, com o sufixo nas duas", async () => {
+    const title = "x".repeat(114);
+
+    const estado = await criarCobranca({ error: null }, duasPartes({ title: [title] }));
+
+    expect(estado.error).toBeNull();
+    expect((await doisRpcs()).map((l) => l.cobranca.title)).toEqual([`${title} (US$)`, `${title} (R$)`]);
+  });
+
+  it("a baixa numa parcela da 2ª cobrança depende dela, não da 1ª", async () => {
+    await criarCobranca({ error: null }, duasPartes());
+    const [dolar, real] = await doisRpcs();
+
+    await darBaixa(
+      { error: null },
+      formulario({
+        id: P2,
+        receivable_id: String(real.cobranca.id),
+        paid_on: "2026-12-28",
+        moeda: "BRL",
+      }),
+    );
+
+    const baixa = (await fila.fila.toArray()).find((i) => i.alvo === P2)!;
+    expect(baixa.depende).toContain(real.cobranca.id);
+    expect(baixa.depende).not.toContain(dolar.cobranca.id);
+  });
+
+  it("as duas aparecem na hora, pendentes e com as parcelas", async () => {
+    await criarCobranca({ error: null }, duasPartes());
+
+    const lidas = await cobrancasDoContato(banco, fila, ERICK, "2026-12-24");
+
+    expect(lidas.map((c) => [c.title, c.pendente, c.parcelas.length])).toEqual([
+      ["EB-1A — honorários (R$)", true, 2],
+      ["EB-1A — honorários (US$)", true, 1],
+    ]);
   });
 });
 

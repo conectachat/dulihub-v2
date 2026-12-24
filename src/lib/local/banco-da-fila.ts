@@ -51,6 +51,11 @@ export function armazemDaFila(banco: BancoDaFila): ArmazemDaFila {
     async gravar(item) {
       await banco.fila.put(item);
     },
+    async gravarJuntos(itens) {
+      await banco.transaction("rw", banco.fila, async () => {
+        await banco.fila.bulkPut(itens);
+      });
+    },
     async apagar(id) {
       await banco.fila.delete(id);
     },

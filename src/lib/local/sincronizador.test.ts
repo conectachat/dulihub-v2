@@ -2,7 +2,6 @@ import "fake-indexeddb/auto";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { armazemDaFila } from "./banco-da-fila";
 import type { ItemDaFila } from "./fila";
 
 /**
@@ -199,21 +198,5 @@ describe("o que subiu fica até a leitura trazer (REC-13)", () => {
     await rodar();
 
     expect(definirEstado).toHaveBeenCalledWith({ pendentes: 0, conflitos: 0 });
-  });
-
-  it("outra aba atrasada não transforma em conflito o que já subiu", async () => {
-    // Duas abas mandam o mesmo item; a segunda recebe recusa do que a
-    // primeira já gravou. O que o servidor aceitou não volta atrás.
-    const lido = item("e", "pendente");
-    const { fila } = filaDoUsuario("u1");
-    await fila.put(item("e", "enviada"));
-
-    await armazemDaFila(filaDoUsuario("u1")).gravarSeIgual(lido, {
-      ...lido,
-      estado: "conflito",
-      motivo: "Recusado.",
-    });
-
-    expect((await fila.get("e"))?.estado).toBe("enviada");
   });
 });

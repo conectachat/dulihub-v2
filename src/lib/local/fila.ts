@@ -105,6 +105,8 @@ export interface TransporteDaFila {
 export interface ArmazemDaFila {
   listar(): Promise<ItemDaFila[]>;
   gravar(item: ItemDaFila): Promise<void>;
+  /** Todos ou nenhum: o que a pessoa fez de uma vez não fica pela metade. */
+  gravarJuntos(itens: ItemDaFila[]): Promise<void>;
   apagar(id: string): Promise<void>;
   /**
    * Apaga só se o que está guardado ainda for **esta** versão do item.
@@ -134,30 +136,22 @@ export function mesmaVersao(a: ItemDaFila, b: ItemDaFila): boolean {
   );
 }
 
-/**
- * Põe uma gravação na fila.
- *
- * `depende` vem de `dependeDe`: alterar algo que ainda não subiu amarra um
- * item ao outro, e é isso que impede o segundo de ser enviado sozinho se o
- * primeiro for recusado.
- */
-export async function enfileirar(
-  armazem: ArmazemDaFila,
-  nova: {
-    alvo: string;
-    passos: Operacao[];
-    rotulo: string;
-    depende?: string[];
-    /**
-     * Substitui um item que já está na fila, em vez de acrescentar.
-     *
-     * Só a reordenação usa: dez cliques no mesmo grupo de irmãos viram uma
-     * chamada com a ordem final. Ver `ordem.ts`.
-     */
-    id?: string;
-  },
-): Promise<ItemDaFila> {
-  const item: ItemDaFila = {
+type NovaGravacao = {
+  alvo: string;
+  passos: Operacao[];
+  rotulo: string;
+  depende?: string[];
+  /**
+   * Substitui um item que já está na fila, em vez de acrescentar.
+   *
+   * Só a reordenação usa: dez cliques no mesmo grupo de irmãos viram uma
+   * chamada com a ordem final. Ver `ordem.ts`.
+   */
+  id?: string;
+};
+
+function itemNovo(nova: NovaGravacao): ItemDaFila {
+  return {
     id: nova.id ?? novoId(),
     alvo: nova.alvo,
     depende: nova.depende ?? [],
@@ -168,8 +162,32 @@ export async function enfileirar(
     enviada_em: null,
     motivo: null,
   };
+}
+
+/**
+ * Põe uma gravação na fila.
+ *
+ * `depende` vem de `dependeDe`: alterar algo que ainda não subiu amarra um
+ * item ao outro, e é isso que impede o segundo de ser enviado sozinho se o
+ * primeiro for recusado.
+ */
+export async function enfileirar(
+  armazem: ArmazemDaFila,
+  nova: NovaGravacao,
+): Promise<ItemDaFila> {
+  const item = itemNovo(nova);
   await armazem.gravar(item);
   return item;
+}
+
+/** Várias gravações de uma vez só: entram todas no aparelho, ou nenhuma. */
+export async function enfileirarJuntos(
+  armazem: ArmazemDaFila,
+  novas: Parameters<typeof enfileirar>[1][],
+): Promise<ItemDaFila[]> {
+  const itens = novas.map(itemNovo);
+  await armazem.gravarJuntos(itens);
+  return itens;
 }
 
 /** O servidor ainda não tem este item: espera subir, ou foi recusado. */
