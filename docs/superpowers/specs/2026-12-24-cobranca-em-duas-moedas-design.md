@@ -65,7 +65,7 @@ O que está sendo cobrado   [EB-1A — honorários        ]
 │ 1  5.000,00   24/12   Pix                          │
 │ 2  5.000,00   24/01   Pix         Soma fecha ✓     │
 └────────────────────────────────────────────────────┘
-Total: US$ 3.000,00 + R$ 10.000,00
+Total: US$ 3.000 + R$ 10.000
                       [Cancelar]  [Criar cobranças]
 ```
 
@@ -86,10 +86,13 @@ A janela fica como hoje, sem moldura nem "Parte 1". A única diferença é o bot
    outra (nossa). Os valores digitados ficam onde estão.
 4. A Parte 2 tem **"Remover"**, que volta à janela de uma moeda. Se algo nela
    foi preenchido ou mexido, pergunta antes: "O que foi preenchido na parte 2 se
-   perde." (nossa). Um erro da Parte 2 que estava na tela sai junto. A Parte 1
-   não se remove.
-5. Abaixo das partes, o total: "Total: US$ 3.000,00 + R$ 10.000,00", na ordem
-   das partes. Nunca um número só, nunca uma cotação. Parte sem valor não
+   perde." (nossa). A pergunta é em linha, como em "Dividir igual de novo": um
+   `ConfirmAction` tem formulário próprio, e o envio dele subiria ao da janela.
+   Um erro da Parte 2 que estava na tela sai junto (hoje o `FormDialog` guarda o
+   erro até o próximo envio; precisa de um jeito de dispensá-lo). A Parte 1 não
+   se remove.
+5. Abaixo das partes, o total: "Total: US$ 3.000 + R$ 10.000", na ordem das
+   partes e no formato de `formatarMoeda` (redondo sem ",00"). Nunca um número só, nunca uma cotação. Parte sem valor não
    aparece nele (nossa).
 6. O botão de salvar passa a **"Criar cobranças"** e só libera com as **duas**
    partes fechadas. Parte 2 vazia também trava: preenche-se ou remove-se.
@@ -133,10 +136,38 @@ dizer não juntar clientes na mesma cobrança; com duas moedas, são duas.
 - A organização vem da pessoa, nas duas (I24).
 
 **Limite conhecido:** se o servidor recusar uma das duas, a outra é criada, e a
-recusada fica pendente com o motivo, para tentar de novo ou descartar em Configurações › Sincronização. É raro,
-porque a conferência é a mesma dos dois lados, e fica à vista. *Difere do que foi
+recusada fica pendente com o motivo, para tentar de novo ou descartar em Configurações › Sincronização. Ela não se corrige no lugar: valor errado se
+resolve descartando e criando de novo. É raro **depois** da correção 1 abaixo, e
+fica à vista. *Difere do que foi
 dito ao Renato em 24/dez, que só a segunda poderia ficar pendente: pode ser
 qualquer uma.*
+
+## Falhas de hoje que entram nesta entrega
+
+A revisão de 24/dez achou estas falhas no código em que a janela se apoia. Já
+existem com uma moeda; com duas, pesam mais.
+
+1. **O aparelho aceita valor que o banco recusa** (reproduzido). Total com três
+   casas decimais ("10.000,005") ou acima do teto da coluna (`numeric(14,2)`)
+   libera o botão, a janela fecha, e a cobrança vira conflito que "Tentar de
+   novo" nunca resolve. Passa a ser recusado antes de guardar, na Nova cobrança e
+   no "Editar parcelas": "Valor com mais de dois decimais." e "Valor alto demais.
+   Confira."
+2. **A cobrança enviada some da tela se a rede cair logo depois** (M19 da revisão
+   de novembro; confirmado lendo `fila.ts` e `sincronizador.ts`). O item sai da
+   fila ao subir, e a cópia do aparelho só se atualiza no fim da rodada. Se a
+   primeira sobe e a rede cai, só a segunda aparece, e recriar a que "sumiu"
+   duplica a cobrança. O item enviado passa a continuar visível até uma leitura
+   bem-sucedida trazer a linha, sem ser enviado de novo.
+3. **Valor de tabela ilegível é ignorado calado** (reproduzido): "abc" vira "sem
+   desconto". Preenchido e ilegível passa a ser recusado: "Confira o valor de
+   tabela."
+4. **Milhar malformado** (reproduzido): "3000,500" é lido como 3.000.500. Na
+   cobrança, passa a ser recusado: "Confira o valor: 3000,500." `parseMoney` é
+   usado em outras telas e não muda.
+5. **Nome com mais de 120 caracteres, com uma moeda** (reproduzido): a frase sai
+   em inglês. Passa a ser "O nome da cobrança é longo demais. Use até 120
+   caracteres."
 
 ## Quem usa, dados, internet
 
@@ -167,7 +198,11 @@ qualquer uma.*
 | 13 | Baixa offline numa parcela de qualquer das duas espera a cobrança dela | Teste da ação |
 | 14 | Sem internet, as duas aparecem na hora com o selo, e os totais em US$ e em R$ ficam separados | Teste da ação, lendo com `cobrancasDoContato` as duas pendentes com as parcelas; teste da tela para o selo e os totais |
 | 15 | Nome que passa de 120 caracteres com a moeda, ou nome em branco: recusado com a frase, sem prefixo de parte e sem gravar | Teste da ação |
-| 16 | No celular (375 px) as duas partes cabem sem rolagem para o lado | Navegador, na organização de teste |
+| 16 | "10.000,005", valor acima do teto, "3000,500" e valor de tabela "abc": recusados com a frase, sem gravar, com uma e com duas moedas; os dois primeiros também em "Editar parcelas" | Teste da ação e da tela |
+| 17 | A primeira cobrança sobe e a rede cai na segunda: as duas continuam na tela, uma vez cada; voltando a rede, há duas cobranças no servidor, não três | Teste da fila e da leitura |
+| 18 | Depois de uma sincronia completa, nada enviado sobra na fila nem com selo de pendente | Teste da fila |
+| 19 | Nome com mais de 120 caracteres, com uma moeda: recusado em português | Teste da ação |
+| 20 | No celular (375 px) as duas partes cabem sem rolagem para o lado | Navegador, na organização de teste |
 
 ## Fica para quem constrói
 
