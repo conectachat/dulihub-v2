@@ -92,7 +92,8 @@ não faz, cada uma com a sua guarda:
 - **`runner/` fica fora da montagem do app**: `exclude` no `tsconfig.json`,
   `globalIgnores` no lint e linha no `.dockerignore`, com `package.json`,
   `bun.lock` (gerado pelo bun 1.3.14 do CI) e testes próprios, e passo
-  próprio no CI. Nada de `src/` importa de `runner/`, nem o contrário. Não
+  próprio no CI. Nada de `src/` importa de `runner/`; o runner só importa os
+  tipos gerados do banco (`@banco`, `database.types.ts`). Não
   publica com o `push`: publica-se à mão na VPS (`runner/README.md`).
 
 **`getUser()`, nunca `getSession()`** para decidir permissão. `getSession()`

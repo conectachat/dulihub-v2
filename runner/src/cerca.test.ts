@@ -50,6 +50,7 @@ describe("decidir (pura, caminhos já resolvidos)", () => {
 
   it("Glob e Grep sem path → allow (valem como o cwd da conversa)", () => {
     permite("Glob", { pattern: "**/*.pdf" });
+    permite("Glob", { pattern: "**/*.{pdf,docx}" });
     permite("Grep", { pattern: "Prong" });
   });
 
@@ -68,6 +69,8 @@ describe("decidir (pura, caminhos já resolvidos)", () => {
     recusa("Glob", { pattern: "cliente/../../**" });
     recusa("Glob", { pattern: "cliente\\..\\x" });
     recusa("Glob", { pattern: "~/.claude/**" });
+    recusa("Glob", { pattern: "{..,x}/*" });
+    recusa("Glob", { pattern: "cliente/{a,..}/**" });
     recusa("Glob", {});
   });
 

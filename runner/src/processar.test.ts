@@ -126,6 +126,25 @@ const ultimaDa = (r: Registro, id: string) => {
   return Object.assign({}, ...todas) as Record<string, unknown>;
 };
 
+describe("processar: a resposta certa não vira erro", () => {
+  it("fechar a pergunta falha depois da resposta done → a resposta continua done, e tenta fechar de novo", async () => {
+    const { r, deps } = montar(async () => ok("resposta completa"));
+    let vezes = 0;
+    const original = deps.banco.finalizarPergunta;
+    deps.banco.finalizarPergunta = async (id, status, erro) => {
+      vezes += 1;
+      if (vezes === 1) throw new Error("rede caiu");
+      return original(id, status, erro);
+    };
+
+    await processar(pergunta(), deps);
+
+    expect(ultimaDa(r, "r1")).toMatchObject({ text: "resposta completa", status: "done" });
+    expect(vezes).toBe(2);
+    expect(ultimaDa(r, "m1")).toMatchObject({ status: "done", error: null });
+  });
+});
+
 describe("processar", () => {
   it("caminho feliz: texto aos poucos (no máximo 1/s), sessão na conversa, done, e a ordem certa", async () => {
     let avancar = (_: number) => 0;

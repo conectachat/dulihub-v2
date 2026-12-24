@@ -477,7 +477,10 @@ O que falta:
 - O sinal de vida grava `versão dev`: falta pôr a versão (`VERSAO`) quando o
   serviço é publicado.
 - Ninguém é avisado se o sincronizador do OneDrive falhar; o sinal é o arquivo
-  não aparecer.
+  não aparecer. O script dele (`~/.local/share/clientes-duli/`) e as unidades
+  ficam só na VPS, fora do repositório.
+- A tela não mostra qual pasta o Claude leu quando o nome digitado não era o
+  exato; fica só no `journalctl` do serviço.
 - Risco conhecido, ainda sem decisão: um endereço da web que resolva para fora na conferência e para
   dentro da VPS na abertura (*DNS rebinding*) passaria pela cerca do `WebFetch`.
   Atenuante: o Claude não roda comandos e só escreve em `_Claude`.

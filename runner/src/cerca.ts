@@ -43,7 +43,8 @@ function campo(e: Record<string, unknown>, k: string): { valor?: string; invalid
 }
 
 function padraoPerigoso(padrao: string): boolean {
-  return isAbsolute(padrao) || padrao.startsWith("~") || padrao.split(/[\\/]/).includes("..");
+  // `{a,..}` também conta: as chaves expandem para um segmento `..`.
+  return isAbsolute(padrao) || padrao.startsWith("~") || padrao.split(/[\\/{},]/).includes("..");
 }
 
 export function decidir(ferramenta: string, entrada: Record<string, unknown>, limites: Limites): PermissionResult {

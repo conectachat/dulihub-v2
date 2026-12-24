@@ -60,6 +60,7 @@ export async function processar(p: Pergunta, d: Dependencias): Promise<{ parar: 
   let respostaId: string | null = null;
   let texto = "";
   let rodou = false;
+  let respondida = false;
 
   try {
     const achado = acharPasta(p.pasta, d.listarStatus(d.espelho), d.conteudoDe);
@@ -68,6 +69,7 @@ export async function processar(p: Pergunta, d: Dependencias): Promise<{ parar: 
       return { parar: false };
     }
 
+    log(`pasta da conversa ${p.conversaId}: ${achado.relativo}`);
     const cwd = pastaDaConversa(d.trabalho, p.conversaId);
     d.apontarAtalho(cwd, join(d.espelho, achado.relativo));
     const limites = d.montarLimites(cwd, d.skills);
@@ -114,9 +116,17 @@ export async function processar(p: Pergunta, d: Dependencias): Promise<{ parar: 
     texto = comAviso(r.texto);
     const erro = r.estourou ? LIMITE_ESTOURADO : r.erro;
     await d.banco.gravarResposta(resposta, { text: texto, status: erro ? "error" : "done", error: erro });
+    respondida = true;
     await d.banco.finalizarPergunta(p.id, "done", null);
     return { parar: false };
   } catch (e) {
+    if (respondida) {
+      // A resposta já está gravada; só fechar a pergunta falhou. Uma segunda
+      // tentativa, e o laço do `main.ts` fecha se esta também falhar.
+      log("pergunta não fechada:", motivo(e));
+      await tentar(() => d.banco.finalizarPergunta(p.id, "done", null), log);
+      return { parar: false };
+    }
     const parar = e instanceof SemAssinatura;
     const erro = parar ? SEM_ASSINATURA : `Falha no serviço: ${motivo(e)}`;
     log(parar ? "parando:" : "falhou:", motivo(e));
