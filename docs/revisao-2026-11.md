@@ -84,7 +84,7 @@ ela. **Esforço:** P pequeno (horas) · M médio (um dia) · G grande (vários d
 | I19 | O **Financeiro não recusa mostrar dados com mais de 14 dias** sem sincronizar (a Configuração recusa) | `financeiro/lista.tsx`, `cobrancas.tsx` | Vencidas e recebidos de um mês atrás como se fossem de hoje | P | Sim — a checagem só existe na Configuração |
 | I20 | **Cobrança com várias partes não é tudo-ou-nada**; entrada negativa gera parcela negativa | `financeiro/escritas-locais.ts:121`, `financeiro/schema.ts:46` | Cobrança sem parcelas no servidor, e "Descartar" diz que voltou ao normal | M | Reproduzido pelo revisor. **Resolvido na cobrança manual (3/dez, parcelas editáveis):** `criar_cobranca` (0076) grava cobrança e parcelas numa só chamada, tudo-ou-nada, e recusa parcela de valor zero ou negativo |
 | I21 | **Exclusão recusada some da tela** sem marca; o motivo só aparece na Sincronização | `lib/local/sobreposicao.ts:93` | Cobrança some da lista e dos totais, mas continua no servidor | P | Sim |
-| I22 | A **compactação das Observações pode apagar texto** em edição simultânea | `pages/sincronia.ts`, `0025` | Texto perdido para quem abrir depois (raro) | M | Revisor; não reproduzido |
+| I22 | *(corrigido em 24/dez, 0082: a compactação só vale com a versão lida e só apaga os pedaços que juntou)* A **compactação das Observações pode apagar texto** em edição simultânea | `pages/sincronia.ts`, `0025` | Texto perdido para quem abrir depois (raro) | M | Revisor; não reproduzido |
 | I23 | **Mudar a versão da cópia offline não recarrega nada** | `lib/local/banco.ts:20` | Coluna nova nunca chega aos aparelhos | P | Reproduzido pelo revisor |
 | I24 | **Cobrança carimbada com a organização de quem clicou**, não do cliente | `financeiro/escritas-locais.ts:127` | Cobrar cliente de parceiro dá erro enganoso | P | Sim — apontado pelas duas frentes. **Resolvido na cobrança manual (3/dez):** `criar_cobranca` carimba a organização do cliente |
 | I25 | **Sem internet, só abrem as telas visitadas** desde a última atualização do app; e a cópia guardada da tela leva nome e e-mail de quem usou | `lib/sw/estrategia.ts`, `sw/sw.ts`, `(app)/layout.tsx` | Depois de "Atualizar", Financeiro não abre offline até ser visitado com rede; num aparelho compartilhado, o nome do anterior aparece por um instante | M | Revisor |
@@ -108,7 +108,7 @@ ela. **Esforço:** P pequeno (horas) · M médio (um dia) · G grande (vários d
 | M11 | Os scripts de semente ligam papéis pelo e-mail do perfil, que a própria pessoa pode trocar | `0002`, `0015` | P |
 | M12 | Qualquer membro pode dar acesso de portal a um contato | `people.user_id` | P |
 | M13 | `/proposta` e `/agendar` estão liberadas sem login, e não existem — uma tela criada com esse nome nasce aberta | `proxy.ts:52` | P |
-| M14 | Qualquer membro pode substituir as Observações de um processo, ou trocar o arquivo de um documento já aprovado mantendo a aprovação | `0024`/`0025`, `0020` | P |
+| M14 | *(Observações: 24/dez, 0082 — pedaço só em nome de quem está logado, página não se apaga; substituir o arquivo de documento aprovado continua aberto)* Qualquer membro pode substituir as Observações de um processo, ou trocar o arquivo de um documento já aprovado mantendo a aprovação | `0024`/`0025`, `0020` | P |
 | M15 | Um `admin` pode se promover a `owner` ou remover o `owner` | `organization_members` | P (junto com G1) |
 | M16 | "Gerar novo link" cancela o anterior e depois cria o novo; se a segunda parte falhar, o lead fica sem link | `cadastro/actions.ts:84` | P |
 | M17 | "Cliente não volta a ser lead" só é garantido pela tela | banco | P |
@@ -117,7 +117,7 @@ ela. **Esforço:** P pequeno (horas) · M médio (um dia) · G grande (vários d
 | M20 | Pedido de sincronia durante outra sincronia é descartado; a gravação espera até 1 minuto | `sincronizador.ts:85` | P |
 | M21 | Confirmação de exclusão ignora erro de rede e pode contar como feita | `transporte-da-fila.ts:50` | P |
 | M22 | Tags do contato na cópia offline podem ficar velhas para sempre (a recarga prometida não existe) | `espelho.ts` | P |
-| M23 | Observações: o aviso "N alterações ainda não subiram" pode aparecer sem motivo ao sair | `pages/sincronia.ts:176` | P |
+| M23 | *(corrigido em 24/dez)* Observações: o aviso "N alterações ainda não subiram" pode aparecer sem motivo ao sair | `pages/sincronia.ts:176` | P |
 | M24 | "Tentar de novo" num item antigo pode gravar um valor velho por cima de um novo | `bandeja.tsx:31` | P |
 | M25 | Cobrança criada offline mostra cotação como "NaN" até subir | `financeiro/consultas-locais.ts:63` | P |
 | M26 | Dar baixa aceita data futura, data impossível e parcela já paga; mensagem de erro errada no campo | `financeiro/schema.ts:15` | P |

@@ -425,6 +425,13 @@ convergência vem antes. Arquivo colado na página vai para o bucket
 `observacoes` e o nó guarda `/api/observacoes/arquivo?c=…`, nunca URL
 assinada (expira).
 
+O conteúdo de um toggle não é filho dele: são os blocos seguintes com recuo
+maior. Tudo o que move, apaga, recua ou transforma bloco passa por
+`src/components/editor/regras-do-toggle.ts` e `transforms.ts`, senão o texto
+troca de dono ou some dentro de um toggle fechado. Tipo novo de bloco entra em
+`TIPOS_COM_RECUO` (`plugins/indent-kit.tsx`) e, se o teclado não sai dele, em
+`SEM_SAIDA`. A prova é `edicao.test.tsx`, com os plugins reais e o Yjs.
+
 ## Antes de dar algo por pronto
 
 `bun run build`, `bun x tsc --noEmit` e `bun test` passando. Para mudança de
