@@ -388,7 +388,7 @@ Dúvidas que bloqueiam este módulo estão em §10 (Q1, Q2, Q4 e Q14; a Q3 foi d
 | REC-10 | Na criação, as parcelas aparecem numa tabela editável (valor, vencimento e forma por parcela), e a cobrança só grava quando a soma fecha com o total. Tudo-ou-nada, com a organização do cliente (fecha I20 e I24 na cobrança manual) *(`criar_cobranca`, 0076, 3/dez)* | P0 | ✅ |
 | REC-11 | Depois de criada, "Editar parcelas": muda valor e forma (inclusive de parcela paga), vencimento da parcela em aberto, inclui e remove parcelas em aberto, e muda o total explicitamente; tudo no histórico do cliente *(`reprogramar_cobranca`, 0077 e 0078)* | P0 | ✅ |
 | REC-12 | Toda alteração em cobrança e parcela fica registrada com quem fez, quando, o antes e o depois; o registro sobrevive à exclusão e ninguém o altera. A janela "Alterações" mostra o nome atual de quem fez (senão o e-mail guardado, senão "Sistema") *(0074 e 0075)* | P0 | ✅ |
-| REC-13 | **Nova cobrança em duas moedas**: a janela aceita uma segunda parte na outra moeda, cada parte com valor e parcelas próprios, e cria uma cobrança por parte, com a moeda no nome, sem somar nem converter. Critério de aceite: `docs/superpowers/specs/2026-12-24-cobranca-em-duas-moedas-design.md` | P0 | ⬜ |
+| REC-13 | **Nova cobrança em duas moedas**: a janela aceita uma segunda parte na outra moeda, cada parte com valor e parcelas próprios, e cria uma cobrança por parte, com a moeda no nome, sem somar nem converter. Critério de aceite: `docs/superpowers/specs/2026-12-24-cobranca-em-duas-moedas-design.md` | P0 | ✅ |
 
 Critério de aceite do REC-6 (entrega 4a; o resto em `docs/superpowers/specs/2026-11-21-entrega-4a-forma-de-pagamento-design.md` §8):
 
