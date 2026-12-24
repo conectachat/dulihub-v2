@@ -22,8 +22,12 @@ const VERSAO_DA_FILA = 2;
 export type PedacoGuardado = {
   id?: number;
   page_id: string;
+  /** Falta no que foi guardado antes de dezembro de 2026. */
+  organization_id?: string;
   update: Uint8Array;
   criada_em: string;
+  /** Por que o banco nunca vai aceitar. Quem decide o destino é a pessoa. */
+  recusada?: string;
 };
 
 export class BancoDaFila extends Dexie {

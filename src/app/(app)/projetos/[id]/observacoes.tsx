@@ -103,6 +103,13 @@ function IndicadorDeEstado({ estado }: { estado: Estado }) {
       </span>
     );
   }
+  if (estado === "falhou-ao-abrir") {
+    return (
+      <span className="flex items-center gap-1 text-destructive" role="status">
+        <AlertCircle className="h-3 w-3" /> Não foi possível abrir. Tentando de novo...
+      </span>
+    );
+  }
   if (estado === "salvando") {
     return (
       <span className="flex items-center gap-1">

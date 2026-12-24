@@ -3,16 +3,9 @@
 import { describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 
-import {
-  deBase64,
-  deBytea,
-  paraBase64,
-  paraBytea,
-  Sincronia,
-  type Deposito,
-  type Pedaco,
-  type Transporte,
-} from "./sincronia";
+import { deBase64, deBytea, paraBase64, paraBytea } from "@/lib/bytes";
+
+import { Sincronia, type Deposito, type Pedaco, type Transporte } from "./sincronia";
 
 /**
  * A sincronização das Observações, sem Supabase e sem editor.
@@ -47,25 +40,37 @@ function novoCanal() {
   };
 }
 
+type Falhas = {
+  gravar?: number;
+  carregar?: number;
+  /** Quanto cada gravação demora, em ms. */
+  demora?: number;
+  erro?: Error;
+};
+
 function transporte(
   banco: Banco,
   canal: ReturnType<typeof novoCanal>,
   quem: () => Sincronia,
-  falhas = { gravar: 0 },
-): Transporte & { gravados: number; compactacoes: number[] } {
+  falhas: Falhas = {},
+): Transporte & { gravados: number } {
   const t = {
     gravados: 0,
-    compactacoes: [] as number[],
     async carregar() {
+      if (falhas.carregar) {
+        falhas.carregar -= 1;
+        throw new Error("sem rede");
+      }
       return { snapshot: banco.snapshot, pedacos: [...banco.pedacos] };
     },
     async buscarDepois(id: number) {
       return banco.pedacos.filter((p) => p.id > id);
     },
     async gravar(update: Uint8Array) {
-      if (falhas.gravar > 0) {
+      if (falhas.demora) await new Promise((r) => setTimeout(r, falhas.demora));
+      if (falhas.gravar) {
         falhas.gravar -= 1;
-        throw new Error("banco fora do ar");
+        throw falhas.erro ?? new Error("banco fora do ar");
       }
       const id = banco.proximo++;
       banco.pedacos.push({ id, update });
@@ -74,11 +79,6 @@ function transporte(
     },
     transmitir(evento: "update" | "awareness", dados: Uint8Array) {
       canal.fila.push({ de: quem(), evento, dados });
-    },
-    async compactar(snapshot: Uint8Array, ate: number) {
-      banco.snapshot = snapshot;
-      banco.pedacos = banco.pedacos.filter((p) => p.id > ate);
-      t.compactacoes.push(ate);
     },
   };
   return t;
@@ -110,8 +110,7 @@ async function abrir(
   banco: Banco,
   canal: ReturnType<typeof novoCanal>,
   opcoes: {
-    falhas?: { gravar: number };
-    limiteCompactacao?: number;
+    falhas?: Falhas;
     deposito?: Deposito;
   } = {},
 ) {
@@ -120,8 +119,10 @@ async function abrir(
   const t = transporte(banco, canal, () => ref.s!, opcoes.falhas);
   const estados: string[] = [];
   const s = new Sincronia(doc, t, {
-    limiteCompactacao: opcoes.limiteCompactacao ?? 50,
     esperaRetentativa: 0,
+    esperaAbertura: () => 0,
+    prazoDeposito: 30,
+    desistir: (e) => (e as Error).message === "recusa definitiva",
     aoMudarEstado: (e) => estados.push(e),
     deposito: opcoes.deposito,
   });
@@ -249,28 +250,6 @@ describe("Sincronia", () => {
     expect(caio.texto()).toBe("não pode sumir");
   });
 
-  it("com pedaços demais ao abrir, compacta — e o texto continua inteiro", async () => {
-    const banco = novoBanco();
-    const canal = novoCanal();
-    const ana = await abrir(banco, canal);
-    const t = ana.doc.getText("t");
-    // Uma edição por vez: edições rápidas se juntam num pedaço só, de
-    // propósito — aqui o teste precisa de seis.
-    for (let i = 0; i < 6; i++) {
-      t.insert(t.length, `${i}`);
-      await assentar();
-    }
-    expect(banco.pedacos).toHaveLength(6);
-
-    const bia = await abrir(banco, canal, { limiteCompactacao: 5 });
-    await assentar();
-    expect(bia.t.compactacoes).toEqual([6]);
-    expect(banco.pedacos).toHaveLength(0);
-
-    const caio = await abrir(banco, canal);
-    expect(caio.texto()).toBe("012345");
-  });
-
   it("presença: o estado de quem está na página chega aos outros", async () => {
     const banco = novoBanco();
     const canal = novoCanal();
@@ -360,5 +339,172 @@ describe("Sincronia", () => {
     await assentar();
 
     expect(banco.pedacos).toHaveLength(1);
+  });
+
+  describe("abrir", () => {
+    it("falhou ao abrir: avisa, não fica pronta e tenta de novo até abrir (S1)", async () => {
+      const banco = novoBanco();
+      const canal = novoCanal();
+      const ana = await abrir(banco, canal);
+      ana.doc.getText("t").insert(0, "já existia");
+      await assentar();
+
+      const bia = await abrir(banco, canal, { falhas: { carregar: 2 } });
+      expect(bia.estados.slice(0, 3)).toEqual(["carregando", "falhou-ao-abrir", "falhou-ao-abrir"]);
+      expect(bia.estados.at(-1)).toBe("salvo");
+      expect(bia.texto()).toBe("já existia");
+    });
+
+    it("o que entra no documento antes de a carga terminar também sobe (S2)", async () => {
+      const banco = novoBanco();
+      const canal = novoCanal();
+      const doc = new Y.Doc();
+      const t = transporte(banco, canal, () => s);
+      let soltar = () => {};
+      const carregar = t.carregar;
+      t.carregar = async () => {
+        await new Promise<void>((r) => (soltar = r));
+        return carregar();
+      };
+      const s: Sincronia = new Sincronia(doc, t, { esperaRetentativa: 0 });
+      const abrindo = s.iniciar();
+      doc.getText("t").insert(0, "ANTES ");
+      soltar();
+      await abrindo;
+      doc.getText("t").insert(6, "DEPOIS");
+      await assentar();
+
+      expect((await abrir(banco, canal)).texto()).toBe("ANTES DEPOIS");
+    });
+
+    it("destruída durante a carga, não liga nada", async () => {
+      const banco = novoBanco();
+      const canal = novoCanal();
+      const doc = new Y.Doc();
+      const t = transporte(banco, canal, () => s);
+      const s: Sincronia = new Sincronia(doc, t, { esperaAbertura: () => 0 });
+      const abrindo = s.iniciar();
+      await s.destruir();
+      await abrindo;
+      expect(s.pronto).toBe(false);
+      doc.getText("t").insert(0, "x");
+      await assentar();
+      expect(banco.pedacos).toHaveLength(0);
+    });
+
+    it("reabrir com a mesma presença volta a mostrar quem está na página (S5)", async () => {
+      const banco = novoBanco();
+      const canal = novoCanal();
+      const ana = await abrir(banco, canal);
+      const presenca = ana.s.awareness;
+      await ana.s.destruir();
+      const s: Sincronia = new Sincronia(
+        ana.doc,
+        transporte(banco, canal, () => s),
+        { awareness: presenca },
+      );
+      await s.iniciar();
+      presenca.setLocalStateField("data", { name: "Renato" });
+      expect(presenca.getLocalState()).toEqual({ data: { name: "Renato" } });
+    });
+  });
+
+  describe("fechar", () => {
+    it("com uma gravação em voo, o resto também sobe (S4)", async () => {
+      const banco = novoBanco();
+      const canal = novoCanal();
+      const ana = await abrir(banco, canal, { falhas: { demora: 20 }, deposito: deposito() });
+      ana.doc.getText("t").insert(0, "Ligar");
+      await new Promise((r) => setTimeout(r, 5));
+      ana.doc.getText("t").insert(5, " amanhã");
+      await ana.s.destruir();
+
+      expect((await abrir(banco, canal)).texto()).toBe("Ligar amanhã");
+    });
+
+    it("sem banco, tenta uma vez e deixa para o aparelho", async () => {
+      const banco = novoBanco();
+      const canal = novoCanal();
+      const falhas = { gravar: 99 };
+      const dep = deposito();
+      const ana = await abrir(banco, canal, { falhas, deposito: dep });
+      ana.doc.getText("t").insert(0, "offline");
+      await ana.s.destruir();
+      const restantes = falhas.gravar;
+      await assentar();
+
+      expect(falhas.gravar).toBe(restantes);
+      expect(dep.guardados.size).toBe(1);
+    });
+
+    it("sem aparelho onde guardar, insiste até subir", async () => {
+      const banco = novoBanco();
+      const canal = novoCanal();
+      const ana = await abrir(banco, canal, { falhas: { gravar: 5 } });
+      ana.doc.getText("t").insert(0, "aba anônima");
+      await ana.s.destruir();
+      expect((await abrir(banco, canal)).texto()).toBe("aba anônima");
+    });
+
+    it("sem aparelho e com recusa definitiva, para", async () => {
+      const falhas = { gravar: 99, erro: new Error("recusa definitiva") };
+      const ana = await abrir(novoBanco(), novoCanal(), { falhas });
+      ana.doc.getText("t").insert(0, "x");
+      await ana.s.destruir();
+      expect(falhas.gravar).toBeGreaterThan(80);
+    });
+  });
+
+  describe("depósito lento (S6)", () => {
+    it("o banco confirma antes de a chave chegar: o depósito esvazia mesmo assim", async () => {
+      const banco = novoBanco();
+      const dep = deposito();
+      const guardar = dep.guardar;
+      dep.guardar = async (u) => {
+        const chave = await guardar(u);
+        await new Promise((r) => setTimeout(r, 10));
+        return chave;
+      };
+      const ana = await abrir(banco, novoCanal(), { deposito: dep });
+      ana.doc.getText("t").insert(0, "rápido");
+      await assentar();
+      await assentar();
+      expect(banco.pedacos).toHaveLength(1);
+      expect(dep.guardados.size).toBe(0);
+    });
+
+    it("o depósito nunca responde: a página abre e o texto sobe", async () => {
+      const banco = novoBanco();
+      const nunca = () => new Promise<never>(() => {});
+      const ana = await abrir(banco, novoCanal(), {
+        deposito: { guardar: nunca, pendentes: nunca, limpar: nunca },
+      });
+      ana.doc.getText("t").insert(0, "um");
+      await assentar();
+      ana.doc.getText("t").insert(2, " dois");
+      await assentar();
+      expect(banco.pedacos).toHaveLength(2);
+      expect(ana.estados.at(-1)).toBe("salvo");
+    });
+
+    it("o depósito responde depois do prazo: o texto recuperado entra e sobe", async () => {
+      const banco = novoBanco();
+      const canal = novoCanal();
+      const dep = deposito();
+      const antes = await abrir(banco, canal, { falhas: { gravar: 99 }, deposito: dep });
+      antes.doc.getText("t").insert(0, "do avião");
+      await antes.s.destruir();
+      const pendentes = dep.pendentes;
+      dep.pendentes = async () => {
+        await new Promise((r) => setTimeout(r, 60));
+        return pendentes();
+      };
+      const depois = await abrir(banco, canal, { deposito: dep });
+      expect(depois.texto()).toBe("");
+      await new Promise((r) => setTimeout(r, 80));
+      expect(depois.texto()).toBe("do avião");
+      expect(banco.pedacos).toHaveLength(1);
+      expect(dep.guardados.size).toBe(0);
+    });
   });
 });

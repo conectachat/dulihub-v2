@@ -30,11 +30,18 @@ const LEU = { error: null as string | null, em: "2026-11-06T12:00:00Z", tabelas:
 const sincronizar = vi.fn(async () => LEU);
 vi.mock("./espelho", () => ({ sincronizar: () => sincronizar() }));
 
+const observacoesQueSubiram: unknown[] = [];
 let sessao: { user: { id: string } } | null = { user: { id: "u1" } };
 let erroDaSessao: { name: string; message: string } | null = null;
 vi.mock("@/lib/supabase/client", () => ({
   createClient: () => ({
     auth: { getSession: async () => ({ data: { session: sessao }, error: erroDaSessao }) },
+    from: () => ({
+      insert: async (linhas: unknown[]) => {
+        observacoesQueSubiram.push(...linhas);
+        return { error: null };
+      },
+    }),
   }),
 }));
 vi.mock("./transporte-da-fila", () => ({ transporteDaFila: () => ({}) }));
@@ -77,6 +84,22 @@ describe("sincronizarAgora", () => {
     liberar();
     await rodada;
     expect(drenar).toHaveBeenCalledTimes(1);
+  });
+
+  it("sobe o texto das Observações que ficou no aparelho, com a página fechada", async () => {
+    const banco = filaDoUsuario("u1");
+    await banco.observacoes.add({
+      page_id: "p",
+      organization_id: "o",
+      update: new Uint8Array([1]),
+      criada_em: "2026-12-24T10:00:00Z",
+    });
+    const rodada = sincronizarAgora("u1");
+    await vi.waitFor(() => expect(drenar).toHaveBeenCalledTimes(1));
+    liberar();
+    await rodada;
+    expect(observacoesQueSubiram).toHaveLength(1);
+    expect(await filaDoUsuario("u1").observacoes.count()).toBe(0);
   });
 
   it("sem sessão válida, nem sobe nem baixa — e diz para entrar de novo (G8)", async () => {

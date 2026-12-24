@@ -38,10 +38,10 @@ export interface Deposito {
   limpar(chaves: string[]): Promise<void>;
 }
 
-/** Um update esperando o banco. `chave` chega quando o depósito responde. */
-type Pendente = { update: Uint8Array; chave?: string };
+/** Um update esperando o banco. A chave é vazia quando não deu para guardar. */
+type Pendente = { update: Uint8Array; chave: Promise<string> };
 
-export type Estado = "carregando" | "salvando" | "salvo" | "erro";
+export type Estado = "carregando" | "falhou-ao-abrir" | "salvando" | "salvo" | "erro";
 
 export interface Transporte {
   carregar(): Promise<{ snapshot: Uint8Array | null; pedacos: Pedaco[] }>;
@@ -49,8 +49,6 @@ export interface Transporte {
   /** Grava um pedaço e devolve o id que o banco deu. */
   gravar(update: Uint8Array): Promise<number>;
   transmitir(evento: "update" | "awareness", dados: Uint8Array): void;
-  /** Troca os pedaços até `ate` (inclusive) por um snapshot. */
-  compactar(snapshot: Uint8Array, ate: number): Promise<void>;
 }
 
 /** Origem das mudanças que vieram de fora — essas não se regravam nem se retransmitem. */
@@ -62,11 +60,18 @@ export class Sincronia {
 
   private ultimoId = 0;
   private pendentes: Pendente[] = [];
-  private gravando = false;
+  /** A rodada de gravação em andamento; nunca rejeita. */
+  private rodada: Promise<void> | null = null;
+  private retentativa: ReturnType<typeof setTimeout> | null = null;
   private destruida = false;
-  private readonly limite: number;
+  private despedida: Promise<void> | null = null;
+  /** Encerra a espera entre duas tentativas de abrir. */
+  private acordar: () => void = () => {};
   private readonly espera: number;
+  private readonly esperaAbertura: (tentativa: number) => number;
+  private readonly prazoDeposito: number;
   private readonly avisar: (e: Estado) => void;
+  private readonly desistir: (erro: unknown) => boolean;
   /** Presença criada aqui é destruída aqui; a de fora, quem criou destrói. */
   private readonly presencaPropria: boolean;
   private readonly deposito: Deposito | null;
@@ -75,50 +80,71 @@ export class Sincronia {
     private readonly doc: Y.Doc,
     private readonly transporte: Transporte,
     opcoes: {
-      /** Acima de tantos pedaços ao abrir, compacta. */
-      limiteCompactacao?: number;
       /** Espera antes de tentar gravar de novo, em ms. */
       esperaRetentativa?: number;
+      /** Espera antes de tentar abrir de novo, por tentativa, em ms. */
+      esperaAbertura?: (tentativa: number) => number;
+      /** Quanto a abertura espera pelo depósito, em ms. */
+      prazoDeposito?: number;
       aoMudarEstado?: (e: Estado) => void;
       /** Presença já criada por quem monta o editor (o Plate cria a dele). */
       awareness?: Awareness;
       /** Onde guardar o pendente enquanto o banco não confirma. */
       deposito?: Deposito;
+      /** Recusa que não adianta repetir com a página já fechada. */
+      desistir?: (erro: unknown) => boolean;
     } = {},
   ) {
     this.presencaPropria = !opcoes.awareness;
     this.awareness = opcoes.awareness ?? new Awareness(doc);
-    this.limite = opcoes.limiteCompactacao ?? 50;
     this.espera = opcoes.esperaRetentativa ?? 3_000;
-    this.avisar = opcoes.aoMudarEstado ?? (() => {});
+    this.esperaAbertura =
+      opcoes.esperaAbertura ?? ((tentativa) => Math.min(3_000 * 2 ** tentativa, 30_000));
+    this.prazoDeposito = opcoes.prazoDeposito ?? 2_000;
+    this.avisar = (e) => {
+      if (!this.destruida) opcoes.aoMudarEstado?.(e);
+    };
+    this.desistir = opcoes.desistir ?? (() => false);
     this.deposito = opcoes.deposito ?? null;
   }
 
+  /**
+   * Abre a página, repetindo até conseguir. Termina sem `pronto` só se for
+   * destruída no caminho.
+   */
   async iniciar(): Promise<void> {
     this.avisar("carregando");
-    const { snapshot, pedacos } = await this.transporte.carregar();
 
-    if (snapshot) Y.applyUpdate(this.doc, snapshot, REMOTO);
-    this.aplicarDoBanco(pedacos);
-
+    // Antes da carga: o que entrar no documento enquanto ela não termina
+    // também precisa subir. Perder o começo tornaria ilegível, para os
+    // outros, tudo o que esta pessoa escrevesse depois.
     this.doc.on("update", this.aoAtualizar);
+    // Destruir apaga a presença, e sem ela os campos não se gravam mais.
+    if (this.awareness.getLocalState() === null) this.awareness.setLocalState({});
     this.awareness.on("update", this.aoMudarPresenca);
-    this.pronto = true;
-    this.avisar("salvo");
 
-    // O que ficou no aparelho da última vez: aplica no documento e recoloca
-    // na fila. É o que faz o texto **voltar** depois de um fechamento feio.
+    const carga = await this.carregarAteConseguir();
+    if (!carga || this.destruida) return;
+    if (carga.snapshot) Y.applyUpdate(this.doc, carga.snapshot, REMOTO);
+    this.aplicarDoBanco(carga.pedacos);
+
+    // O que ficou no aparelho da última vez. É o que faz o texto **voltar**
+    // depois de um fechamento feio.
     await this.recuperarDoDeposito();
+    if (this.destruida) return;
+
+    this.pronto = true;
+    if (this.pendentes.length > 0) void this.gravarPendentes();
+    else this.avisar("salvo");
 
     // Anuncia a presença: quem já está na página responde com a dela.
     this.transmitirPresenca([this.doc.clientID]);
+  }
 
-    if (pedacos.length > this.limite) {
-      // Falhar aqui não perde nada — os pedaços continuam no banco.
-      await this.transporte
-        .compactar(Y.encodeStateAsUpdate(this.doc), this.ultimoId)
-        .catch(() => {});
-    }
+  /** A rede voltou: não espera o relógio da próxima tentativa. */
+  tentarAgora(): void {
+    this.acordar();
+    if (this.pronto) void this.gravarPendentes();
   }
 
   /** Mensagem vinda do canal. */
@@ -140,26 +166,54 @@ export class Sincronia {
 
   /** Depois de cair: relê do banco o que pode ter passado pelo canal sem chegar. */
   async reconectar(): Promise<void> {
+    if (!this.pronto || this.destruida) return;
+    void this.gravarPendentes();
     this.aplicarDoBanco(await this.transporte.buscarDepois(this.ultimoId));
-    this.transmitirPresenca([this.doc.clientID]);
-    this.gravarPendentes();
+    if (!this.destruida) this.transmitirPresenca([this.doc.clientID]);
   }
 
-  destruir(): void {
-    // Uma última tentativa antes de desligar: navegar entre telas do app
-    // descartava o pendente sem a aba sequer fechar. O que não subir aqui
-    // continua no depósito, e volta na próxima abertura.
-    void this.gravarPendentes();
+  /**
+   * Desliga os ouvintes na hora e termina de gravar por trás. A promessa
+   * resolve quando esta página não vai mais mandar nada: daí em diante o que
+   * sobrou no depósito é do sincronizador geral.
+   */
+  destruir(): Promise<void> {
+    if (this.despedida) return this.despedida;
 
-    this.destruida = true;
     this.doc.off("update", this.aoAtualizar);
     // Avisa os outros que saiu, antes de desligar a presença.
     removeAwarenessStates(this.awareness, [this.doc.clientID], "saiu");
     this.awareness.off("update", this.aoMudarPresenca);
     if (this.presencaPropria) this.awareness.destroy();
+
+    this.destruida = true;
+    this.pronto = false;
+    if (this.retentativa) clearTimeout(this.retentativa);
+    this.acordar();
+    this.despedida = this.despedir();
+    return this.despedida;
   }
 
   // ------------------------------------------------------------------------
+
+  private async carregarAteConseguir() {
+    for (let tentativa = 0; !this.destruida; tentativa++) {
+      try {
+        return await this.transporte.carregar();
+      } catch {
+        if (this.destruida) return null;
+        this.avisar("falhou-ao-abrir");
+        await new Promise<void>((resolve) => {
+          const relogio = setTimeout(resolve, this.esperaAbertura(tentativa));
+          this.acordar = () => {
+            clearTimeout(relogio);
+            resolve();
+          };
+        });
+      }
+    }
+    return null;
+  }
 
   private aplicarDoBanco(pedacos: Pedaco[]) {
     if (pedacos.length === 0) return;
@@ -173,30 +227,45 @@ export class Sincronia {
     if (origem === REMOTO) return;
     this.transporte.transmitir("update", update);
 
-    const pendente: Pendente = { update };
-    this.pendentes.push(pendente);
     // Vai para o aparelho na hora, e não no fechamento da aba: `pagehide` não
     // espera promessa, e o que se perde ali é exatamente o que importa.
-    void this.deposito?.guardar(update).then((chave) => {
-      pendente.chave = chave;
-    });
+    const chave = this.deposito?.guardar(update).catch(() => "") ?? Promise.resolve("");
+    this.pendentes.push({ update, chave });
 
-    this.gravarPendentes();
+    if (this.pronto) void this.gravarPendentes();
   };
 
-  /** Recoloca na fila o que o aparelho guardou e o banco nunca recebeu. */
+  /**
+   * Recoloca na fila o que o aparelho guardou e o banco nunca recebeu.
+   *
+   * Com prazo: IndexedDB bloqueado por outra aba pode não responder nunca, e
+   * a página não pode ficar presa nele. Respondendo depois, o texto entra
+   * como chegaria o de outra pessoa.
+   */
   private async recuperarDoDeposito(): Promise<void> {
     if (!this.deposito) return;
 
-    const guardados = await this.deposito.pendentes().catch(() => []);
-    if (guardados.length === 0) return;
+    const leitura = this.deposito.pendentes().catch(() => []);
+    const noPrazo = await ate(leitura, this.prazoDeposito);
+    if (noPrazo) {
+      this.recolocar(noPrazo);
+      return;
+    }
+    void leitura.then((guardados) => {
+      if (this.destruida) return;
+      this.recolocar(guardados);
+      void this.gravarPendentes();
+    });
+  }
 
+  private recolocar(guardados: { chave: string; update: Uint8Array }[]) {
+    if (guardados.length === 0 || this.destruida) return;
     // Origem remota: aplicar no documento não pode reenfileirar o mesmo
     // update — quem cuida de subi-lo é a fila, logo abaixo.
     Y.applyUpdate(this.doc, Y.mergeUpdates(guardados.map((g) => g.update)), REMOTO);
-    for (const g of guardados) this.pendentes.push({ update: g.update, chave: g.chave });
-
-    this.gravarPendentes();
+    for (const g of guardados) {
+      this.pendentes.push({ update: g.update, chave: Promise.resolve(g.chave) });
+    }
   }
 
   private aoMudarPresenca = (
@@ -212,65 +281,79 @@ export class Sincronia {
   }
 
   /**
-   * Grava o que está pendente, um lote por vez. Recusado, o lote volta para a
+   * Grava o que está pendente, um lote por vez. Recusado, o lote continua na
    * fila e tenta de novo — o texto nunca sai da memória antes de o banco
    * confirmar.
    */
-  async gravarPendentes(): Promise<void> {
-    if (this.gravando || this.destruida || this.pendentes.length === 0) return;
-    this.gravando = true;
-    this.avisar("salvando");
+  gravarPendentes(): Promise<void> {
+    if (this.rodada) return this.rodada;
+    if (this.destruida || this.pendentes.length === 0) return Promise.resolve();
 
+    this.rodada = this.rodar().finally(() => {
+      this.rodada = null;
+    });
+    return this.rodada;
+  }
+
+  private async rodar(): Promise<void> {
+    if (this.retentativa) clearTimeout(this.retentativa);
+    this.avisar("salvando");
+    try {
+      while (this.pendentes.length > 0 && !this.destruida) await this.gravarLote();
+      this.avisar("salvo");
+    } catch {
+      this.avisar("erro");
+      if (!this.destruida) {
+        this.retentativa = setTimeout(() => void this.gravarPendentes(), this.espera);
+      }
+    }
+  }
+
+  private async gravarLote(): Promise<void> {
     // O lote **não** sai da fila antes da resposta. Sair antes era uma janela
     // em que o texto não estava mais na fila nem tinha chegado ao banco:
     // morrer ali perdia o lote sem deixar rastro.
     const lote = [...this.pendentes];
-    try {
-      await this.transporte.gravar(Y.mergeUpdates(lote.map((p) => p.update)));
+    await this.transporte.gravar(Y.mergeUpdates(lote.map((p) => p.update)));
+    this.pendentes = this.pendentes.filter((p) => !lote.includes(p));
 
-      this.pendentes = this.pendentes.filter((p) => !lote.includes(p));
-      const chaves = lote.map((p) => p.chave).filter((c): c is string => Boolean(c));
-      if (chaves.length) await this.deposito?.limpar(chaves).catch(() => {});
-
-      this.gravando = false;
-      if (this.pendentes.length > 0) return this.gravarPendentes();
-      this.avisar("salvo");
-    } catch {
-      this.gravando = false;
-      this.avisar("erro");
-      setTimeout(() => this.gravarPendentes(), this.espera);
+    // Fora da fila: esperar a chave aqui pararia a gravação enquanto o
+    // aparelho não respondesse.
+    for (const { chave } of lote) {
+      void chave.then((c) => (c ? this.deposito?.limpar([c]) : undefined)).catch(() => {});
     }
   }
-}
 
-// ---------------------------------------------------------------- conversões
-
-/** Bytes para o formato `bytea` que o PostgREST aceita e devolve: `\x` + hex. */
-export function paraBytea(bytes: Uint8Array): string {
-  let hex = "\\x";
-  for (const b of bytes) hex += b.toString(16).padStart(2, "0");
-  return hex;
-}
-
-export function deBytea(texto: string): Uint8Array {
-  const hex = texto.startsWith("\\x") ? texto.slice(2) : texto;
-  const bytes = new Uint8Array(hex.length / 2);
-  for (let i = 0; i < bytes.length; i++) {
-    bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  /**
+   * O fim da página fechada: termina o que estava em voo e tenta o resto uma
+   * vez. O que está no aparelho fica para o sincronizador geral; só insiste
+   * daqui quem não teve onde guardar.
+   */
+  private async despedir(): Promise<void> {
+    await this.rodada;
+    while (this.pendentes.length > 0) {
+      try {
+        await this.gravarLote();
+      } catch (erro) {
+        if (this.desistir(erro) || (await this.tudoNoDeposito())) return;
+        await new Promise((r) => setTimeout(r, this.espera));
+      }
+    }
   }
-  return bytes;
+
+  private async tudoNoDeposito(): Promise<boolean> {
+    const chaves = await ate(
+      Promise.all(this.pendentes.map((p) => p.chave)),
+      this.prazoDeposito,
+    );
+    return chaves?.every(Boolean) ?? false;
+  }
 }
 
-/** O canal leva JSON: bytes viajam em base64. */
-export function paraBase64(bytes: Uint8Array): string {
-  let binario = "";
-  for (const b of bytes) binario += String.fromCharCode(b);
-  return btoa(binario);
-}
-
-export function deBase64(texto: string): Uint8Array {
-  const binario = atob(texto);
-  const bytes = new Uint8Array(binario.length);
-  for (let i = 0; i < binario.length; i++) bytes[i] = binario.charCodeAt(i);
-  return bytes;
+/** O resultado, ou nulo se não chegar no prazo. */
+function ate<T>(promessa: Promise<T>, ms: number): Promise<T | null> {
+  return Promise.race([
+    promessa,
+    new Promise<null>((resolve) => setTimeout(() => resolve(null), ms)),
+  ]);
 }

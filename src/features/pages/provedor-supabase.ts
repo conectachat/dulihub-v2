@@ -7,16 +7,12 @@ import * as Y from "yjs";
 
 import { createClient } from "@/lib/supabase/client";
 
+import { deBase64, deBytea, paraBase64, paraBytea } from "@/lib/bytes";
+import { abrirPagina, recusaDefinitiva } from "@/lib/local/observacoes";
+import { falhouPorRede } from "@/lib/local/usuario";
+
 import { depositoLocal } from "./deposito-local";
-import {
-  deBase64,
-  deBytea,
-  paraBase64,
-  paraBytea,
-  Sincronia,
-  type Estado,
-  type Transporte,
-} from "./sincronia";
+import { Sincronia, type Estado, type Pedaco, type Transporte } from "./sincronia";
 
 /**
  * Provedor do Plate que sincroniza pelo Supabase — banco + canal privado.
@@ -25,29 +21,26 @@ import {
  * tabelas `project_page_updates`/`project_pages` da 0024, canal
  * `pagina:<id>` com as policies de `realtime.messages`, e os eventos que o
  * Plate espera de um provedor.
+ *
+ * Quem o cria é o editor, não o Plate, e quem cria destrói: o Plate desiste
+ * de esperar a carga em 5 s e só destrói provedor já conectado.
  */
-
-export type GanchosDoProvedor = {
-  aoMudarEstado?: (e: Estado) => void;
-  /** Valor atual do editor, para gravar o conteúdo legível. */
-  conteudo?: () => unknown;
-};
 
 export type OpcoesDoProvedor = {
   paginaId: string;
   organizationId: string;
+  doc: Y.Doc;
+  awareness?: Awareness;
+  aoMudarEstado?: (e: Estado) => void;
+  /** Valor atual do editor, para o conteúdo legível. Indefinido: não grava. */
+  conteudo?: () => unknown;
 };
 
-/**
- * Ganchos de cada página aberta, por id.
- *
- * O provedor nasce junto com o editor, antes de `editor.children` existir; o
- * componente registra aqui num efeito, e o provedor lê na hora de usar. Fora
- * do React de propósito: estado ou `ref` passados ao criar o editor são lidos
- * durante a renderização, e o compilador do React recusa.
- */
-export const ganchosDasPaginas = new Map<string, GanchosDoProvedor>();
+/** A sessão deixou de ser de quem abriu a página. */
+class OutraPessoa extends Error {}
 
+/** Quantos pedaços por leitura. O servidor pode devolver menos. */
+const POR_LEITURA = 1_000;
 /** Acima disto o pedaço não vai pelo canal: os outros o leem do banco. */
 const MAIOR_MENSAGEM = 200_000;
 /** De quanto em quanto tempo relê o banco, para o que o canal deixar cair. */
@@ -67,51 +60,36 @@ export class ProvedorSupabase implements UnifiedProvider {
   private canal: RealtimeChannel | null = null;
   private conferencia: ReturnType<typeof setInterval> | null = null;
   private pausa: ReturnType<typeof setTimeout> | null = null;
-  private iniciada: Promise<void> | null = null;
+  private abertura: Promise<boolean> | null = null;
+  private soltar: () => void = () => {};
+  private destruido = false;
+  /** Quem abriu a página: nada sobe em nome de outra pessoa. */
+  private dono: string | null = null;
+  /** Há edição desta pessoa que o conteúdo legível ainda não tem. */
+  private conteudoVelho = false;
 
-  constructor(
-    private readonly props: {
-      options: OpcoesDoProvedor;
-      awareness?: Awareness;
-      doc?: Y.Doc;
-      onConnect?: () => void;
-      onDisconnect?: () => void;
-      onError?: (error: Error) => void;
-      onSyncChange?: (isSynced: boolean) => void;
-    },
-  ) {
-    this.document = props.doc ?? new Y.Doc();
-    const { paginaId, organizationId } = props.options;
+  constructor(private readonly opcoes: OpcoesDoProvedor) {
+    this.document = opcoes.doc;
+    const { paginaId, organizationId } = opcoes;
     const supabase = this.supabase;
 
     const transporte: Transporte = {
       carregar: async () => {
-        const [pagina, pedacos] = await Promise.all([
-          supabase.from("project_pages").select("snapshot").eq("id", paginaId).single(),
-          supabase
-            .from("project_page_updates")
-            .select("id, update")
-            .eq("page_id", paginaId)
-            .order("id"),
-        ]);
-        if (pagina.error) throw pagina.error;
-        if (pedacos.error) throw pedacos.error;
-        return {
-          snapshot: pagina.data.snapshot ? deBytea(pagina.data.snapshot) : null,
-          pedacos: pedacos.data.map((p) => ({ id: p.id, update: deBytea(p.update) })),
-        };
-      },
-      buscarDepois: async (id) => {
+        await this.conferirSessao();
+        // Pedaços primeiro, snapshot depois: o que for compactado entre as
+        // duas leituras já está no snapshot. Ao contrário, sumiria das duas.
+        const pedacos = await this.lerPedacos(0);
         const { data, error } = await supabase
-          .from("project_page_updates")
-          .select("id, update")
-          .eq("page_id", paginaId)
-          .gt("id", id)
-          .order("id");
+          .from("project_pages")
+          .select("snapshot")
+          .eq("id", paginaId)
+          .single();
         if (error) throw error;
-        return data.map((p) => ({ id: p.id, update: deBytea(p.update) }));
+        return { snapshot: data.snapshot ? deBytea(data.snapshot) : null, pedacos };
       },
+      buscarDepois: (id) => this.lerPedacos(id),
       gravar: async (update) => {
+        await this.conferirSessao();
         const { data, error } = await supabase
           .from("project_page_updates")
           .insert({
@@ -128,44 +106,47 @@ export class ProvedorSupabase implements UnifiedProvider {
         if (!this.canal || !this.isConnected || dados.length > MAIOR_MENSAGEM) return;
         void this.canal.send({ type: "broadcast", event: evento, payload: { d: paraBase64(dados) } });
       },
-      compactar: async (snapshot, ate) => {
-        const { error } = await supabase.rpc("compactar_pagina", {
-          p_page: paginaId,
-          p_snapshot: paraBytea(snapshot),
-          p_ate: ate,
-          p_content: (ganchosDasPaginas.get(paginaId)?.conteudo?.() ?? null) as never,
-        });
-        if (error) throw error;
-      },
     };
 
     this.sincronia = new Sincronia(this.document, transporte, {
-      awareness: props.awareness,
+      awareness: opcoes.awareness,
       // O que for digitado fica no aparelho até o banco confirmar. Sem isto,
       // fechar a aba com a gravação recusada perdia o texto — e a tela
       // dizia só "tentando de novo".
-      deposito: depositoLocal(paginaId),
+      deposito: depositoLocal(paginaId, organizationId),
+      desistir: (erro) => erro instanceof OutraPessoa || recusaDefinitiva(erro),
       aoMudarEstado: (estado) => {
-        ganchosDasPaginas.get(paginaId)?.aoMudarEstado?.(estado);
-        if (estado === "salvo" && this.isSynced) this.agendarConteudo();
+        opcoes.aoMudarEstado?.(estado);
+        if (estado === "salvando") this.conteudoVelho = true;
+        if (estado === "salvo" && this.conteudoVelho) this.agendarConteudo();
       },
     });
     this.awareness = this.sincronia.awareness;
   }
 
-  connect(): void {
-    // Banco primeiro: é a fonte. O canal só adianta.
-    this.iniciada ??= this.sincronia
-      .iniciar()
-      .then(() => {
-        this.isSynced = true;
-        this.props.onSyncChange?.(true);
-      })
-      .catch((e) => {
-        this.props.onError?.(e instanceof Error ? e : new Error(String(e)));
-      });
+  /**
+   * Abre a página, insistindo enquanto falhar. Verdadeiro quando o texto
+   * está no documento; falso se ela foi fechada antes.
+   */
+  abrir(): Promise<boolean> {
+    this.connect();
+    return this.abertura!;
+  }
 
-    const canal = this.supabase.channel(`pagina:${this.props.options.paginaId}`, {
+  connect(): void {
+    if (this.canal || this.destruido) return;
+    if (!this.abertura) {
+      this.soltar = abrirPagina(this.opcoes.paginaId);
+      window.addEventListener("online", this.aoVoltarRede);
+    }
+
+    // Banco primeiro: é a fonte. O canal só adianta.
+    this.abertura ??= this.sincronia.iniciar().then(() => {
+      this.isSynced = this.sincronia.pronto;
+      return this.isSynced;
+    });
+
+    const canal = this.supabase.channel(`pagina:${this.opcoes.paginaId}`, {
       config: { private: true, broadcast: { self: false } },
     });
     for (const evento of ["update", "awareness"] as const) {
@@ -175,63 +156,115 @@ export class ProvedorSupabase implements UnifiedProvider {
       });
     }
     canal.subscribe(async (status) => {
+      if (this.canal !== canal) return;
       if (status === "SUBSCRIBED") {
         this.isConnected = true;
-        this.props.onConnect?.();
         // O que passou entre ler o banco e o canal abrir, e o que caiu
         // enquanto estava desconectado.
-        await this.iniciada;
+        await this.abertura?.catch(() => {});
         await this.sincronia.reconectar().catch(() => {});
       } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
-        if (this.isConnected) this.props.onDisconnect?.();
         this.isConnected = false;
       }
     });
     this.canal = canal;
 
     this.conferencia ??= setInterval(() => {
-      if (this.sincronia.pronto) void this.sincronia.reconectar().catch(() => {});
+      void this.sincronia.reconectar().catch(() => {});
     }, CONFERENCIA_MS);
   }
 
   disconnect(): void {
     if (this.conferencia) clearInterval(this.conferencia);
     this.conferencia = null;
-    if (this.canal) void this.supabase.removeChannel(this.canal);
+    const canal = this.canal;
     this.canal = null;
-    if (this.isConnected) this.props.onDisconnect?.();
     this.isConnected = false;
+    if (canal) void this.supabase.removeChannel(canal);
   }
 
   destroy(): void {
-    if (this.pausa) {
-      clearTimeout(this.pausa);
-      void this.gravarConteudo();
-    }
+    if (this.destruido) return;
+    this.destruido = true;
+    window.removeEventListener("online", this.aoVoltarRede);
+    if (this.pausa) clearTimeout(this.pausa);
+
+    // Lido agora: depois o editor já não existe.
+    const conteudo = this.conteudoVelho ? this.opcoes.conteudo?.() : undefined;
+    // Antes de desligar o canal, que é por onde os outros sabem que saiu.
+    void this.sincronia
+      .destruir()
+      .then(() => this.gravarConteudo(conteudo))
+      .finally(this.soltar);
     this.disconnect();
-    this.sincronia.destruir();
+  }
+
+  private aoVoltarRede = () => {
+    this.sincronia.tentarAgora();
+    void this.sincronia.reconectar().catch(() => {});
+  };
+
+  /** Lê até vir uma página vazia: menos que o pedido não quer dizer o fim. */
+  private async lerPedacos(depoisDe: number): Promise<Pedaco[]> {
+    const pedacos: Pedaco[] = [];
+    for (let ultimo = depoisDe; ; ) {
+      const { data, error } = await this.supabase
+        .from("project_page_updates")
+        .select("id, update")
+        .eq("page_id", this.opcoes.paginaId)
+        .gt("id", ultimo)
+        .order("id")
+        .limit(POR_LEITURA);
+      if (error) throw error;
+      if (data.length === 0) return pedacos;
+      for (const p of data) pedacos.push({ id: p.id, update: deBytea(p.update) });
+      ultimo = data[data.length - 1].id;
+    }
+  }
+
+  /**
+   * A sessão ainda é de quem abriu? Não decide permissão — isso é da RLS —,
+   * só impede que o texto de um suba em nome de outro.
+   */
+  private async conferirSessao(): Promise<void> {
+    const { data, error } = await this.supabase.auth.getSession();
+    const agora = data.session?.user.id;
+    if (!agora && falhouPorRede(error)) throw error;
+    if (!agora || (this.dono && agora !== this.dono)) {
+      throw new OutraPessoa("A sessão não é mais de quem abriu a página.");
+    }
+    this.dono = agora;
   }
 
   /** "Editado às 14:05 por Renato": o texto legível vai ao banco numa pausa. */
   private agendarConteudo() {
     if (this.pausa) clearTimeout(this.pausa);
+    if (this.destruido) return;
     this.pausa = setTimeout(() => {
       this.pausa = null;
-      void this.gravarConteudo();
+      void this.gravarConteudo(this.opcoes.conteudo?.());
     }, PAUSA_CONTEUDO_MS);
   }
 
-  private async gravarConteudo() {
-    const conteudo = ganchosDasPaginas.get(this.props.options.paginaId)?.conteudo?.();
+  private async gravarConteudo(conteudo: unknown): Promise<void> {
     if (conteudo === undefined) return;
-    const { data } = await this.supabase.auth.getUser();
-    await this.supabase
-      .from("project_pages")
-      .update({
-        content: conteudo as never,
-        updated_at: new Date().toISOString(),
-        updated_by: data.user?.id ?? null,
-      })
-      .eq("id", this.props.options.paginaId);
+    this.conteudoVelho = false;
+    try {
+      await this.conferirSessao();
+      const { error } = await this.supabase
+        .from("project_pages")
+        .update({
+          content: conteudo as never,
+          updated_at: new Date().toISOString(),
+          updated_by: this.dono,
+        })
+        .eq("id", this.opcoes.paginaId);
+      if (error) throw error;
+    } catch (erro) {
+      // O texto está salvo nos pedaços; isto é só a cópia legível. Continua
+      // velha, e a próxima pausa de edição tenta de novo.
+      this.conteudoVelho = true;
+      console.warn("Observações: o conteúdo legível não foi gravado", erro);
+    }
   }
 }

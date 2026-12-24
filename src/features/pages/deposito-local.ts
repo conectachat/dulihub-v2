@@ -17,7 +17,11 @@ import { usuarioLocal } from "@/lib/local/usuario";
  * Falhar aqui não pode travar a edição: sem aparelho onde guardar, a
  * sincronia volta a ser o que era, e o texto continua indo ao banco.
  */
-export function depositoLocal(paginaId: string): Deposito {
+export function depositoLocal(paginaId: string, organizationId: string): Deposito {
+  // De quem é este texto. Se outra conta entrar com a página ainda aberta,
+  // ele não pode ir parar no aparelho dela, nem subir em nome dela.
+  let dono: string | null = null;
+
   // Nem todo lugar tem onde guardar: aba anônima do Safari, armazenamento
   // bloqueado, ambiente de teste sem IndexedDB. Sem depósito a sincronia
   // volta a ser o que era — o texto continua indo ao banco —, e é por isso
@@ -26,6 +30,8 @@ export function depositoLocal(paginaId: string): Deposito {
     try {
       const { userId } = await usuarioLocal();
       if (!userId) return null;
+      dono ??= userId;
+      if (userId !== dono) return null;
       const fila = filaDoUsuario(userId);
       await fila.open();
       return fila;
@@ -41,6 +47,7 @@ export function depositoLocal(paginaId: string): Deposito {
       try {
         const id = await b.observacoes.add({
           page_id: paginaId,
+          organization_id: organizationId,
           update,
           criada_em: new Date().toISOString(),
         });
