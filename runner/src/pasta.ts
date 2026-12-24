@@ -46,10 +46,14 @@ export function validarNome(nome: string): { ok: true } | { ok: false; erro: str
 }
 
 /**
- * Procura o nome nas quatro pastas de status. A comparação é exata, mas em NFC
+ * Procura o nome nas quatro pastas de status. Primeiro o nome exato, em NFC
  * dos dois lados: o iPhone e o OneDrive podem codificar o mesmo acento de
- * jeitos diferentes. O `relativo` sai com o nome como está no disco, que é o
- * que o `realpath` vai encontrar.
+ * jeitos diferentes. Sem o exato, aceita o nome sem o número da frente, sem
+ * diferenciar maiúscula nem acento, desde que as palavras digitadas apareçam
+ * inteiras e em sequência no nome da pasta ("fulano de tal" acha
+ * "16. Fulano de Tal Souza"). Dois candidatos é erro, nunca escolha. O
+ * `relativo` sai com o nome como está no disco, que é o que o `realpath` vai
+ * encontrar.
  *
  * `conteudoDe` lista o que há dentro de uma pasta achada (relativa ao
  * espelho). Pasta que só tem a `_Claude` é sobra de cliente renomeado no
@@ -84,9 +88,58 @@ export function acharPasta(
       erro: `Pasta “${nome}” não está mais no OneDrive (só sobrou a _Claude aqui). Ela foi renomeada? Corrija o nome da pasta desta conversa.`,
     };
   }
+  return acharSemONomeExato(nome, listagens, conteudoDe);
+}
+
+/** O nome para comparar: sem acento, sem maiúscula, sem o número da frente e com um espaço entre as palavras. */
+function chave(nome: string): string {
+  return nome
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/^\s*\d+\s*[.\-–)]?\s*/, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+const MAXIMO_DE_SUGESTOES = 5;
+
+function acharSemONomeExato(
+  nome: string,
+  listagens: Listagens,
+  conteudoDe: (relativo: string) => string[],
+): Achado {
+  const digitado = chave(nome);
+  const palavras = new Set(digitado.split(" ").filter((p) => p.length >= 3));
+  const candidatos: { noDisco: string; relativo: string }[] = [];
+  const parecidos: string[] = [];
+
+  for (const status of PASTAS_DE_STATUS) {
+    for (const noDisco of listagens[status] ?? []) {
+      const daPasta = chave(noDisco);
+      const relativo = `${status}/${noDisco}`;
+      if (digitado && ` ${daPasta} `.includes(` ${digitado} `)) {
+        if (!soTemAClaude(conteudoDe(relativo))) candidatos.push({ noDisco, relativo });
+      } else if (daPasta.split(" ").some((p) => palavras.has(p))) {
+        parecidos.push(noDisco);
+      }
+    }
+  }
+
+  if (candidatos.length === 1) return { ok: true, relativo: candidatos[0].relativo };
+  if (candidatos.length > 1) {
+    const nomes = candidatos.map(({ noDisco }) => noDisco).join(", ");
+    return {
+      ok: false,
+      erro: `Encontrei mais de uma pasta para “${nome}”: ${nomes}. Corrija o nome da pasta desta conversa.`,
+    };
+  }
+  const sugestao = parecidos.length
+    ? ` Você quis dizer: ${parecidos.slice(0, MAXIMO_DE_SUGESTOES).join(", ")}?`
+    : "";
   return {
     ok: false,
-    erro: `Pasta “${nome}” não encontrada. Procurei em: ${PASTAS_DE_STATUS.join(", ")}.`,
+    erro: `Pasta “${nome}” não encontrada. Procurei em: ${PASTAS_DE_STATUS.join(", ")}.${sugestao}`,
   };
 }
 

@@ -41,8 +41,66 @@ describe("acharPasta", () => {
     });
   });
 
-  it("“fulano” não acha “Fulano”", () => {
-    expect(acharPasta("fulano", listagens({ "1. Em Andamento": ["Fulano"] }), vazio).ok).toBe(false);
+  describe("sem o nome exato", () => {
+    const clientes = listagens({
+      "1. Em Andamento": ["16. Fulano de Tal Souza", "22. Fulano Beltrano", "7. Ciclano Prado"],
+      "3. Suspenso": ["3. João da Silva"],
+    });
+
+    it("sem o número, em minúsculas → acha a pasta e devolve o nome do disco", () => {
+      expect(acharPasta("fulano de tal", clientes, vazio)).toEqual({
+        ok: true,
+        relativo: "1. Em Andamento/16. Fulano de Tal Souza",
+      });
+    });
+
+    it("sem acento → acha", () => {
+      expect(acharPasta("Joao", clientes, vazio)).toEqual({ ok: true, relativo: "3. Suspenso/3. João da Silva" });
+    });
+
+    it("“fulano” acha “Fulano” quando é o único", () => {
+      expect(acharPasta("fulano", listagens({ "1. Em Andamento": ["Fulano"] }), vazio)).toEqual({
+        ok: true,
+        relativo: "1. Em Andamento/Fulano",
+      });
+    });
+
+    it("mais de um cliente com o nome → a frase com os dois, sem escolher", () => {
+      expect(acharPasta("Fulano", clientes, vazio)).toEqual({
+        ok: false,
+        erro: "Encontrei mais de uma pasta para “Fulano”: 16. Fulano de Tal Souza, 22. Fulano Beltrano. Corrija o nome da pasta desta conversa.",
+      });
+    });
+
+    it("palavra pela metade não conta", () => {
+      expect(acharPasta("Ful", clientes, vazio).ok).toBe(false);
+    });
+
+    it("o nome exato ganha, mesmo que o solto achasse dois", () => {
+      const dois = listagens({ "1. Em Andamento": ["Fulano", "16. Fulano de Tal"] });
+      expect(acharPasta("Fulano", dois, vazio)).toEqual({ ok: true, relativo: "1. Em Andamento/Fulano" });
+    });
+
+    it("não achou → sugere os parecidos", () => {
+      expect(acharPasta("Fulano Pereira", listagens({ "1. Em Andamento": ["16. Fulano de Tal Souza", "Outro"] }), vazio))
+        .toEqual({
+          ok: false,
+          erro: "Pasta “Fulano Pereira” não encontrada. Procurei em: 1. Em Andamento, 2. Finalizados, 3. Suspenso, 4. Aguardando. Você quis dizer: 16. Fulano de Tal Souza?",
+        });
+    });
+
+    it("subpasta digitada no lugar do cliente → não acha e não inventa sugestão", () => {
+      expect(acharPasta("Prong II", clientes, vazio)).toEqual({
+        ok: false,
+        erro: "Pasta “Prong II” não encontrada. Procurei em: 1. Em Andamento, 2. Finalizados, 3. Suspenso, 4. Aguardando.",
+      });
+    });
+
+    it("a sobra com só a _Claude também não conta no achado solto", () => {
+      const conteudo = (relativo: string) => (relativo.includes("22.") ? ["_Claude"] : ["a.pdf"]);
+      expect(acharPasta("Fulano", listagens({ "1. Em Andamento": ["16. Fulano Souza", "22. Fulano Beltrano"] }), conteudo))
+        .toEqual({ ok: true, relativo: "1. Em Andamento/16. Fulano Souza" });
+    });
   });
 
   it("acha “José” em NFD com a pasta em NFC, e devolve o nome como está no disco", () => {
