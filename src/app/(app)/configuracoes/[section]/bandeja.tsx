@@ -6,7 +6,7 @@ import { CheckCircle2, CloudOff, RefreshCw, TriangleAlert } from "lucide-react";
 import { ConfirmAction } from "@/components/confirm-action";
 import { Button } from "@/components/ui/button";
 import { armazemDaFila } from "@/lib/local/banco-da-fila";
-import type { ItemDaFila } from "@/lib/local/fila";
+import { esperaServidor, type ItemDaFila } from "@/lib/local/fila";
 import { filaDoUsuario, sincronizarAgora } from "@/lib/local/sincronizador";
 import { useUsuarioLocal } from "@/lib/local/usuario";
 import { formatarDataHora } from "@/lib/formatar";
@@ -89,12 +89,15 @@ export function Bandeja({ userId }: { userId?: string }) {
   const { userId: doAparelho } = useUsuarioLocal();
   const dono = userId ?? doAparelho;
 
-  const itens = useLiveQuery(
+  const naFila = useLiveQuery(
     () => (dono ? armazemDaFila(filaDoUsuario(dono)).listar() : Promise.resolve([])),
     [dono],
   );
 
-  if (!dono || !itens) return null;
+  if (!dono || !naFila) return null;
+
+  // O que já subiu e só espera a leitura está salvo no servidor.
+  const itens = naFila.filter(esperaServidor);
 
   if (itens.length === 0) {
     return (

@@ -34,6 +34,9 @@ function armazem(itens: ItemDaFila[]): ArmazemDaFila & { itens: ItemDaFila[] } {
       if (i >= 0) itens[i] = item;
       else itens.push(item);
     },
+    async gravarJuntos(novos) {
+      for (const item of novos) await this.gravar(item);
+    },
     async apagar(id) {
       const i = itens.findIndex((x) => x.id === id);
       if (i >= 0) itens.splice(i, 1);
@@ -44,7 +47,8 @@ function armazem(itens: ItemDaFila[]): ArmazemDaFila & { itens: ItemDaFila[] } {
     },
     async gravarSeIgual(anterior, novo) {
       const i = itens.findIndex((x) => x.id === anterior.id);
-      if (i >= 0 && mesmaVersao(itens[i], anterior)) itens[i] = novo;
+      if (i < 0 || itens[i].estado === "enviada") return;
+      if (mesmaVersao(itens[i], anterior)) itens[i] = novo;
     },
   };
 }
@@ -221,7 +225,7 @@ describe("fila contra o banco", () => {
 
     expect(repetida.subiram).toBe(1);
     expect(repetida.conflitos).toBe(0);
-    expect(segunda.itens).toEqual([]);
+    expect(segunda.itens.map((i) => i.estado)).toEqual(["enviada"]);
 
     const { count } = await parceiro
       .from("tags")

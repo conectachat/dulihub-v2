@@ -5,7 +5,7 @@ import { CloudOff, TriangleAlert } from "lucide-react";
 /**
  * O selo de "isto ainda não está no servidor".
  *
- * Some sozinho quando o item sai da fila. Enquanto está aqui, a pessoa sabe
+ * Some sozinho quando o item sobe. Enquanto está aqui, a pessoa sabe
  * que fechar o notebook agora perde aquilo — é a única diferença visível
  * entre "salvo" e "salvo neste aparelho".
  *

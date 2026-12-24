@@ -116,6 +116,25 @@ describe("sobrepor", () => {
     expect(linhas[0].conflito).toBe("Você não tem permissão para isto.");
   });
 
+  it("criação enviada e alteração pendente: vale a alteração, marcada", () => {
+    const linhas = sobrepor("tags", [], [
+      item([{ tipo: "insert", tabela: "tags", linha: { id: "t9", name: "Rascunho" } }], {
+        estado: "enviada",
+      }),
+      item([{ tipo: "update", tabela: "tags", id: "t9", patch: { name: "Pronta" } }]),
+    ]);
+
+    expect(linhas).toEqual([{ id: "t9", name: "Pronta", pendente: true, conflito: null }]);
+  });
+
+  it("apagada e já enviada continua escondida até a leitura", () => {
+    const linhas = sobrepor("tags", [t1, t2], [
+      item([{ tipo: "delete", tabela: "tags", id: "t1" }], { estado: "enviada" }),
+    ]);
+
+    expect(linhas.map((l) => l.id)).toEqual(["t2"]);
+  });
+
   it("trocar o status padrão offline não deixa dois padrões na tela", () => {
     // A troca vai por RPC, porque são dois passos e o índice único não admite
     // os dois marcados ao mesmo tempo. A RPC não diz à tela o que mudou, então
@@ -132,6 +151,22 @@ describe("sobrepor", () => {
     expect(linhas.find((l) => l.id === "s1")!.is_default).toBe(false);
     expect(linhas.find((l) => l.id === "s2")!.is_default).toBe(true);
     expect(linhas.filter((l) => l.is_default)).toHaveLength(1);
+  });
+
+  it("tabela sem `id` volta inteira, mesmo com a fila ocupada", () => {
+    // `person_tags` tem chave dupla. Indexadas por um `id` que não existe, as
+    // linhas viravam uma só, e a etiqueta contava uma pessoa.
+    const vinculos = [
+      { person_id: "p1", tag_id: "t1" },
+      { person_id: "p2", tag_id: "t1" },
+      { person_id: "p1", tag_id: "t2" },
+    ];
+
+    const linhas = sobrepor("person_tags", vinculos, [
+      item([{ tipo: "update", tabela: "tags", id: "t1", patch: { name: "Outra" } }]),
+    ]);
+
+    expect(linhas).toEqual(vinculos);
   });
 
   it("RPC sem gêmeo local não inventa mudança nenhuma", () => {
@@ -277,6 +312,19 @@ describe("sobrepor", () => {
       expect(parcelas.find((l) => l.id === "p2")).toMatchObject({
         amount: 15500, due_on: "2026-12-20", method: "cartao", number: 2,
       });
+    });
+
+    it("criar_cobranca enviada continua na tela, sem a marca de pendente", () => {
+      // Já está no servidor; só falta a leitura trazer. "Só neste aparelho"
+      // seria mentira.
+      const itens = [criar({ estado: "enviada", enviada_em: "2026-12-24T10:00:00Z" })];
+
+      const cobrancas = sobrepor("receivables", [], itens);
+      const parcelas = sobrepor("installments", [], itens);
+
+      expect(cobrancas.map((l) => l.id)).toEqual(["c1"]);
+      expect(parcelas.map((l) => l.id).sort()).toEqual(["p1", "p2", "p3"]);
+      for (const l of [...cobrancas, ...parcelas]) expect(l.pendente).toBeUndefined();
     });
 
     it("recusada continua mostrando o plano, com o motivo", () => {

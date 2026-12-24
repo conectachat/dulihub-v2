@@ -2,6 +2,8 @@ import "fake-indexeddb/auto";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { ItemDaFila } from "./fila";
+
 /**
  * Pedido de sincronia no meio de outra não se perde (G7 da revisão de
  * novembro).
@@ -24,7 +26,8 @@ vi.mock("./fila", async (original) => ({
   ...(await original<typeof import("./fila")>()),
   drenar: (...args: unknown[]) => drenar(...(args as [])),
 }));
-const sincronizar = vi.fn(async () => ({ error: null, em: "2026-11-06T12:00:00Z", tabelas: {} }));
+const LEU = { error: null as string | null, em: "2026-11-06T12:00:00Z", tabelas: {} };
+const sincronizar = vi.fn(async () => LEU);
 vi.mock("./espelho", () => ({ sincronizar: () => sincronizar() }));
 
 let sessao: { user: { id: string } } | null = { user: { id: "u1" } };
@@ -43,7 +46,7 @@ vi.mock("./estado", () => ({
   estadoAtual: () => ({}),
 }));
 
-const { sincronizarAgora, fecharBancos } = await import("./sincronizador");
+const { sincronizarAgora, fecharBancos, filaDoUsuario } = await import("./sincronizador");
 
 afterEach(() => {
   fecharBancos();
@@ -110,5 +113,90 @@ describe("sincronizarAgora", () => {
     expect(sincronizar).not.toHaveBeenCalled();
     const erros = definirEstado.mock.calls.map(([m]) => (m as { error?: string }).error).filter(Boolean);
     expect(erros).toEqual([expect.stringMatching(/sem conexão/i)]);
+  });
+});
+
+describe("o que subiu fica até a leitura trazer (REC-13)", () => {
+  function item(id: string, estado: ItemDaFila["estado"]): ItemDaFila {
+    return {
+      id,
+      alvo: id,
+      depende: [],
+      passos: [{ tipo: "delete", tabela: "tags", id }],
+      rotulo: id,
+      criada_em: "2026-12-24T10:00:00Z",
+      estado,
+      enviada_em: estado === "enviada" ? "2026-12-24T10:00:01Z" : null,
+      motivo: null,
+    };
+  }
+
+  const naFila = async () =>
+    (await filaDoUsuario("u1").fila.toArray()).map((i) => i.id).sort();
+
+  async function rodar() {
+    drenar.mockResolvedValueOnce({ subiram: 0, conflitos: 0, parou: null });
+    await sincronizarAgora("u1");
+  }
+
+  afterEach(async () => {
+    await filaDoUsuario("u1").fila.clear();
+  });
+
+  it("leitura sem erro: sai a enviada; pendente e conflito ficam", async () => {
+    await filaDoUsuario("u1").fila.bulkPut([
+      item("e", "enviada"),
+      item("p", "pendente"),
+      item("c", "conflito"),
+    ]);
+
+    await rodar();
+
+    expect(await naFila()).toEqual(["c", "p"]);
+  });
+
+  it("a enviada só sai depois de a leitura terminar", async () => {
+    await filaDoUsuario("u1").fila.put(item("e", "enviada"));
+    let durante: string[] = [];
+    sincronizar.mockImplementationOnce(async () => {
+      durante = await naFila();
+      return LEU;
+    });
+
+    await rodar();
+
+    expect(durante).toEqual(["e"]);
+    expect(await naFila()).toEqual([]);
+  });
+
+  it("leitura que falhou: a enviada fica", async () => {
+    await filaDoUsuario("u1").fila.put(item("e", "enviada"));
+    sincronizar.mockResolvedValueOnce({ ...LEU, error: "Failed to fetch" });
+
+    await rodar();
+
+    expect(await naFila()).toEqual(["e"]);
+  });
+
+  it("enviada durante a leitura (outra aba) fica até a rodada seguinte", async () => {
+    // A leitura pode ter passado pela tabela antes de a linha chegar lá.
+    sincronizar.mockImplementationOnce(async () => {
+      await filaDoUsuario("u1").fila.put(item("e", "enviada"));
+      return LEU;
+    });
+
+    await rodar();
+    expect(await naFila()).toEqual(["e"]);
+
+    await rodar();
+    expect(await naFila()).toEqual([]);
+  });
+
+  it("só enviada na fila não conta como pendente nem como conflito", async () => {
+    await filaDoUsuario("u1").fila.put(item("e", "enviada"));
+
+    await rodar();
+
+    expect(definirEstado).toHaveBeenCalledWith({ pendentes: 0, conflitos: 0 });
   });
 });

@@ -10,7 +10,8 @@ import { mesmaVersao, type ArmazemDaFila, type ItemDaFila } from "./fila";
  * Não é organização: é para que apagar o espelho nunca leve junto gravação
  * que ninguém viu subir. O espelho é descartável por definição — some numa
  * troca de versão, e a próxima sincronia o refaz em segundos. A fila não:
- * cada item ali é uma coisa que a pessoa fez e o servidor ainda não sabe.
+ * cada item ali é uma coisa que a pessoa fez e o servidor ainda não sabe, ou
+ * que já subiu e a leitura ainda não trouxe.
  *
  * Por isso também a versão daqui não acompanha a do espelho.
  */
@@ -50,6 +51,11 @@ export function armazemDaFila(banco: BancoDaFila): ArmazemDaFila {
     async gravar(item) {
       await banco.fila.put(item);
     },
+    async gravarJuntos(itens) {
+      await banco.transaction("rw", banco.fila, async () => {
+        await banco.fila.bulkPut(itens);
+      });
+    },
     async apagar(id) {
       await banco.fila.delete(id);
     },
@@ -64,7 +70,8 @@ export function armazemDaFila(banco: BancoDaFila): ArmazemDaFila {
     async gravarSeIgual(anterior, novo) {
       await banco.transaction("rw", banco.fila, async () => {
         const atual = await banco.fila.get(anterior.id);
-        if (atual && mesmaVersao(atual, anterior)) await banco.fila.put(novo);
+        if (!atual || atual.estado === "enviada") return;
+        if (mesmaVersao(atual, anterior)) await banco.fila.put(novo);
       });
     },
   };

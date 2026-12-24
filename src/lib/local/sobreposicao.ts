@@ -1,8 +1,8 @@
 import type { Linha } from "./espelho";
-import type { ItemDaFila } from "./fila";
+import { esperaServidor, type ItemDaFila } from "./fila";
 
 /**
- * O que a tela mostra = o espelho **mais** o que ainda não subiu.
+ * O que a tela mostra = o espelho **mais** o que ele ainda não tem.
  *
  * A linha gravada offline não entra na tabela espelhada, e isso é o centro do
  * desenho. O espelho é a cópia do que o servidor devolveu — nada mais. Se uma
@@ -14,6 +14,9 @@ import type { ItemDaFila } from "./fila";
  * Então o pendente vive só na fila, e a leitura o põe por cima — aqui, numa
  * função pura. Consequência boa: o pull não precisa saber de nada disso, e a
  * ordem entre sincronizar e gravar deixa de ser um problema de corrida.
+ *
+ * O item `enviada` entra por cima do mesmo jeito, mas **sem marca**: já está no
+ * servidor, e "Só neste aparelho" seria mentira. Fica até a leitura trazer.
  */
 
 export type Pendencia = {
@@ -60,17 +63,19 @@ export function sobrepor(
 ): LinhaLocal[] {
   if (itens.length === 0) return linhas as LinhaLocal[];
 
+  // Tabela de chave dupla (`person_tags`) não tem `id`, e a fila só mexe por
+  // `id`: essas linhas passam direto, em vez de virarem uma só no mapa.
+  const semId = linhas.filter((l) => l.id == null) as LinhaLocal[];
   const porId = new Map<string, LinhaLocal>(
-    linhas.map((l) => [String(l.id), { ...l } as LinhaLocal]),
+    linhas.filter((l) => l.id != null).map((l) => [String(l.id), { ...l } as LinhaLocal]),
   );
   // A ordem importa: criar e depois renomear tem de terminar com o nome novo.
   const ordenados = [...itens].sort((a, b) => a.criada_em.localeCompare(b.criada_em));
 
   for (const item of ordenados) {
-    const marca: Pendencia = {
-      pendente: true,
-      conflito: item.estado === "conflito" ? item.motivo : null,
-    };
+    const marca: Pendencia = esperaServidor(item)
+      ? { pendente: true, conflito: item.estado === "conflito" ? item.motivo : null }
+      : {};
 
     for (const passo of item.passos) {
       if (passo.tipo === "rpc") {
@@ -143,5 +148,5 @@ export function sobrepor(
     }
   }
 
-  return [...porId.values()];
+  return [...semId, ...porId.values()];
 }

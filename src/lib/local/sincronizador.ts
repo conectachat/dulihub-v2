@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/client";
 
 import { armazemDo, BancoLocal, TABELAS_ESPELHADAS } from "./banco";
 import { armazemDaFila, BancoDaFila } from "./banco-da-fila";
-import { drenar } from "./fila";
+import { drenar, type ArmazemDaFila } from "./fila";
 import { transporteDaFila } from "./transporte-da-fila";
 import { aplicarResultado, definirEstado, estadoAtual } from "./estado";
 import { sincronizar } from "./espelho";
@@ -72,9 +72,7 @@ export function filaDoUsuario(userId: string) {
  * carimbo "Sincronizado" fala da leitura — um erro da fila aparece na
  * bandeja, com o item e o motivo, não numa data em vermelho.
  */
-async function drenarFila(userId: string) {
-  const armazem = armazemDaFila(filaDoUsuario(userId));
-
+async function drenarFila(armazem: ArmazemDaFila) {
   try {
     if (navigator.onLine) await drenar(transporteDaFila(), armazem);
   } catch {
@@ -148,7 +146,12 @@ async function umaRodada(userId: string) {
   }
 
   try {
-    await drenarFila(userId);
+    const naFila = armazemDaFila(filaDoUsuario(userId));
+    await drenarFila(naFila);
+
+    // Anotadas **antes** de ler: o que outra aba marcar como enviado durante a
+    // leitura pode não ter vindo nela, e fica para a rodada seguinte.
+    const enviadas = (await naFila.listar()).filter((i) => i.estado === "enviada");
 
     const armazem = armazemDo(bancoDoUsuario(userId));
     const resultado = await sincronizar(transporteSupabase(), armazem, [
@@ -160,7 +163,11 @@ async function umaRodada(userId: string) {
     // memória, esta data zerava a cada recarga: um aparelho parado há um mês
     // abria parecendo recém-sincronizado, que é justamente o que o prazo de
     // validade (`sessao.ts`) existe para impedir.
-    if (!resultado.error) await armazem.definirMarca(MARCA_DA_SINCRONIA, resultado.em);
+    if (!resultado.error) {
+      await armazem.definirMarca(MARCA_DA_SINCRONIA, resultado.em);
+      // O espelho já tem as linhas: agora a fila pode soltar o que subiu.
+      for (const item of enviadas) await naFila.apagarSeIgual(item);
+    }
   } finally {
     definirEstado({ sincronizando: false });
   }

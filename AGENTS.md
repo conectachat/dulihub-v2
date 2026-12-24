@@ -35,6 +35,10 @@ A RLS continua sendo a segurança real — todo pull é `select` com policy, tod
 push é `insert`/`update` com policy, e nenhum caminho novo de leitura ou de
 escrita foi criado.
 
+O item que sobe **não sai da fila na hora**: fica como `enviada`, sem selo e sem
+ser reenviado, até uma leitura completa trazer a linha. Quem conta o que falta
+subir usa `esperaServidor` (`src/lib/local/fila.ts`), nunca o tamanho da fila.
+
 O que **não** vai ao aparelho: arquivo de cliente (passaporte, comprovante de
 renda, contrato) só desce por escolha explícita, processo a processo; e
 `profiles` e o conteúdo de outras organizações nunca. O espelho é texto claro
@@ -232,6 +236,7 @@ telas incomoda; em trinta, ninguém consegue mais mudar nada.
 | Árvore em lista com recuo | `flattenTree` + `indentStyle` de `@/lib/tree` |
 | Escolher cor da paleta | `ColorPicker` |
 | Diálogo de criar/editar, inclusive com pergunta antes de gravar | `FormDialog` com a prop `aviso` (e `reenviarCom` para a confirmação) |
+| Tirar da tela o erro de um pedaço do formulário que deixou de existir | `useDispensarErro` (`@/components/form-dialog`) — o próximo envio volta a mostrar erro normalmente |
 | "Já existe contato com esse e-mail ou telefone" | `AvisoDeDuplicado` + `buscarParecidos` (`@/lib/parecidos`) |
 | "Este contato já tem oportunidade" | `AvisoDeOportunidade` |
 | Regra de e-mail, DDI e telefone | `erroDeContato` / `errosDeContato` (`@/lib/contato`) — a mesma de `private.contato_valido` |
@@ -250,6 +255,7 @@ telas incomoda; em trinta, ninguém consegue mais mudar nada.
 | "É da gestão?" (owner ou admin) | `ehDaGestao(papel)` e, para a organização de um registro, `daGestaoDe(supabase, organizationId, userId)` (`@/lib/organizacao`) — na tela decide só o que aparece; quem decide é o banco |
 | Abrir o perfil do cliente com o processo a criar | `enderecoDoNovoCliente` (`@/lib/pessoa`) — `?aba=projetos&novo-processo=novo` |
 | Parcelas mês a mês sem perder centavo; métodos de pagamento | `gerarParcelas`, `somarMeses`, `METODOS`, `ROTULO_DO_METODO` (`@/lib/parcelas`) — o Financeiro e a forma de pagamento do negócio usam as mesmas |
+| Conferir valor em dinheiro digitado, antes de guardar | `erroDoValorDigitado` (`@/lib/numbers`) — `parseMoney` é tolerante e lê "3000,500" como três milhões; o teto é o de `numeric(14,2)` |
 | Somar vistos por moeda | `somarItensPorMoeda`, `emCentavos`, `emMoeda` (`@/lib/totals`) — em centavos, e nunca uma moeda na outra. As parcelas do Financeiro somam em `totaisPorMoeda` (`features/financeiro/regras.ts`) |
 | A forma de pagamento como o cliente vê (a prévia do envio e a ficha pública) | `FormaDePagamentoDoCliente` (`@/components/forma-de-pagamento-do-cliente`), com `formaParaOCliente` e `valorComConversao` (`@/lib/forma-do-cliente`) — o mesmo formato de `private.copia_da_forma`; a prévia e a ficha não podem divergir |
 | Enviar arquivo do navegador ao depósito e registrar | `enviarERegistrar`, `arquivoAceito`, `limparNome` (`@/lib/arquivos`) — registro recusado remove o objeto |

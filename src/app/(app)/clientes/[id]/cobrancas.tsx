@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { CalendarClock, Download, ListOrdered, Paperclip, Plus, Wallet } from "lucide-react";
+import { CalendarClock, Download, ListOrdered, Paperclip, Wallet } from "lucide-react";
 import { toast } from "sonner";
 
 import { ConfirmAction } from "@/components/confirm-action";
@@ -28,7 +28,6 @@ import {
   type Cobranca,
 } from "@/features/financeiro/consultas-locais";
 import {
-  criarCobranca,
   darBaixa,
   desfazerBaixa,
   editarParcelas,
@@ -36,15 +35,14 @@ import {
   mudarVencimento,
   renomearCobranca,
 } from "@/features/financeiro/escritas-locais";
-import { parseMoney } from "@/lib/numbers";
-import { METODOS, ROTULO_DO_METODO, type Metodo } from "@/lib/parcelas";
+import { erroDoValorDigitado, parseMoney } from "@/lib/numbers";
+import { ROTULO_DO_METODO } from "@/lib/parcelas";
 import {
   comoDigitado,
   erroDoPlano,
   linhasDasParcelas,
   numeroAposSalvar,
   paraEnvio,
-  planoGerado,
 } from "@/lib/plano-de-parcelas";
 import { situacaoDaParcela, totaisPorMoeda } from "@/features/financeiro/regras";
 import { falhou, type ActionState } from "@/lib/action-state";
@@ -60,6 +58,7 @@ import { emCentavos, formatarMoeda } from "@/lib/totals";
 import { cn } from "@/lib/utils";
 
 import { AlteracoesDaCobranca } from "./alteracoes-da-cobranca";
+import { NovaCobranca } from "./nova-cobranca";
 
 /**
  * O que o cliente deve, dentro da ficha dele.
@@ -72,8 +71,6 @@ import { AlteracoesDaCobranca } from "./alteracoes-da-cobranca";
  * o teste cobre. No app antigo os saldos eram colunas mantidas por gatilho, e
  * divergiam do que as parcelas diziam.
  */
-
-const PARCELAS = [1, 2, 3, 4, 5, 6, 8, 10, 12, 18, 24];
 
 /** Quanto a aba espera a sincronia antes de mostrar o que está no aparelho. */
 const PRAZO_DA_SINCRONIA = 5000;
@@ -277,207 +274,6 @@ function Cabecalho({ cobranca }: { cobranca: Cobranca }) {
   );
 }
 
-/** Os campos de cima: geram a tabela enquanto ninguém mexe nela. */
-type Campos = {
-  total: string;
-  moeda: "BRL" | "USD";
-  quantidade: number;
-  vencimento: string;
-  metodo: Metodo;
-};
-
-const camposIniciais = (): Campos => ({
-  total: "",
-  moeda: "BRL",
-  quantidade: 1,
-  vencimento: hojeEmSaoPaulo(),
-  metodo: "pix",
-});
-
-const totalDos = (c: Campos) => parseMoney(c.total) ?? 0;
-
-// Data apagada no meio da digitação: divide a partir de hoje até ela voltar.
-const planoDos = (c: Campos) =>
-  planoGerado(totalDos(c), c.quantidade, c.vencimento || hojeEmSaoPaulo(), c.metodo);
-
-/**
- * Os campos de cima dividem igual (`planoGerado`) e a tabela deixa acertar
- * cada parcela. Depois de mexida, os de cima não apagam o que foi digitado;
- * só "Dividir igual de novo", avisando.
- */
-function NovaCobranca({ personId }: { personId: string }) {
-  const [campos, setCampos] = useState(camposIniciais);
-  const [linhas, setLinhas] = useState(() => planoDos(camposIniciais()));
-  const [mexida, setMexida] = useState(false);
-  const [confirmandoDivisao, setConfirmandoDivisao] = useState(false);
-
-  const total = totalDos(campos);
-
-  function mudar(parte: Partial<Campos>) {
-    const novos = { ...campos, ...parte };
-    setCampos(novos);
-    if (!mexida) setLinhas(planoDos(novos));
-  }
-
-  function dividirIgual(c: Campos) {
-    setLinhas(planoDos(c));
-    setMexida(false);
-    setConfirmandoDivisao(false);
-  }
-
-  return (
-    <FormDialog
-      acao={criarCobranca}
-      titulo="Nova cobrança"
-      descricao="O valor combinado com o cliente e em quantas vezes ele paga. Cada parcela se acerta na tabela."
-      gatilho={
-        <Button size="sm">
-          <Plus className="mr-1 h-4 w-4" />
-          Nova cobrança
-        </Button>
-      }
-      salvar="Criar cobrança"
-      pendente="Criando..."
-      podeSalvar={erroDoPlano(total, linhas) === null}
-      aoAbrir={() => {
-        setCampos(camposIniciais());
-        dividirIgual(camposIniciais());
-      }}
-    >
-      <input type="hidden" name="person_id" value={personId} />
-      {/* A organização quem põe é a ação, tirada da pessoa. */}
-      <input type="hidden" name="parcelas" value={JSON.stringify(paraEnvio(linhas, ""))} />
-
-      <div className="space-y-1">
-        <Label htmlFor="cobranca-title">O que está sendo cobrado</Label>
-        <Input
-          id="cobranca-title"
-          name="title"
-          placeholder="Ex.: EB-1A — honorários"
-          required
-          className="rounded-xl"
-        />
-      </div>
-
-      <div className="grid gap-3 sm:grid-cols-[1fr_7rem]">
-        <div className="space-y-1">
-          <Label htmlFor="cobranca-amount">Valor cobrado</Label>
-          <Input
-            id="cobranca-amount"
-            name="amount"
-            inputMode="decimal"
-            placeholder="0,00"
-            required
-            value={campos.total}
-            onChange={(e) => mudar({ total: e.target.value })}
-            className="rounded-xl"
-          />
-        </div>
-        <div className="space-y-1">
-          <Label htmlFor="cobranca-currency">Moeda</Label>
-          <NativeSelect
-            id="cobranca-currency"
-            name="currency"
-            value={campos.moeda}
-            onChange={(e) => mudar({ moeda: e.target.value as Campos["moeda"] })}
-          >
-            <option value="BRL">R$</option>
-            <option value="USD">US$</option>
-          </NativeSelect>
-        </div>
-      </div>
-
-      <div className="space-y-1">
-        <Label htmlFor="cobranca-list">Valor de tabela (opcional)</Label>
-        <Input
-          id="cobranca-list"
-          name="list_amount"
-          inputMode="decimal"
-          placeholder="Só se houve desconto"
-          className="rounded-xl"
-        />
-        <p className="text-xs text-muted-foreground">
-          O desconto é a diferença entre este e o valor cobrado.
-        </p>
-      </div>
-
-      <div className="grid gap-3 sm:grid-cols-[7rem_1fr]">
-        <div className="space-y-1">
-          <Label htmlFor="cobranca-qtd">Parcelas</Label>
-          <NativeSelect
-            id="cobranca-qtd"
-            value={campos.quantidade}
-            onChange={(e) => mudar({ quantidade: Number(e.target.value) })}
-          >
-            {PARCELAS.map((n) => (
-              <option key={n} value={n}>
-                {n === 1 ? "À vista" : `${n}x`}
-              </option>
-            ))}
-          </NativeSelect>
-        </div>
-        <div className="space-y-1">
-          <Label htmlFor="cobranca-venc">Primeiro vencimento</Label>
-          <Input
-            id="cobranca-venc"
-            type="date"
-            value={campos.vencimento}
-            onChange={(e) => mudar({ vencimento: e.target.value })}
-            className="rounded-xl"
-          />
-        </div>
-      </div>
-
-      <div className="space-y-1">
-        <Label htmlFor="cobranca-metodo">Forma de pagamento</Label>
-        <NativeSelect
-          id="cobranca-metodo"
-          value={campos.metodo}
-          onChange={(e) => mudar({ metodo: e.target.value as Metodo })}
-        >
-          {METODOS.map((m) => (
-            <option key={m} value={m}>
-              {ROTULO_DO_METODO[m]}
-            </option>
-          ))}
-        </NativeSelect>
-      </div>
-
-      {total > 0 || mexida ? (
-        <TabelaDeParcelas
-          linhas={linhas}
-          total={total}
-          moeda={campos.moeda}
-          aoMudar={(novas) => {
-            setLinhas(novas);
-            setMexida(true);
-          }}
-        />
-      ) : (
-        <p className="text-xs text-muted-foreground">As parcelas aparecem com o valor cobrado.</p>
-      )}
-
-      {!mexida ? null : confirmandoDivisao ? (
-        <div className="space-y-2 rounded-xl border p-3">
-          <p className="text-sm">As mudanças nas parcelas se perdem.</p>
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" size="sm" variant="outline" onClick={() => dividirIgual(campos)}>
-              Dividir mesmo assim
-            </Button>
-            <Button type="button" size="sm" variant="ghost" onClick={() => setConfirmandoDivisao(false)}>
-              Manter as mudanças
-            </Button>
-          </div>
-        </div>
-      ) : (
-        <Button type="button" size="sm" variant="outline" onClick={() => setConfirmandoDivisao(true)}>
-          Dividir igual de novo
-        </Button>
-      )}
-    </FormDialog>
-  );
-}
-
 const MES = new Intl.DateTimeFormat("pt-BR", { month: "long", timeZone: "UTC" });
 // Meio-dia UTC: um dia, não um instante (como `formatarDiaDaSemana`).
 const mesDe = (dia: string) => MES.format(new Date(`${dia.slice(0, 10)}T12:00:00Z`));
@@ -509,6 +305,7 @@ function EditarParcelas({
   // O `check` da 0033 recusaria depois, como conflito.
   const acimaDaTabela =
     cobranca.list_amount !== null && emCentavos(total) > emCentavos(cobranca.list_amount);
+  const erroDoTotal = erroDoValorDigitado(novoTotal);
 
   const antes = new Map(cobranca.parcelas.map((p) => [p.id, p.amount]));
   const avisos = linhas.flatMap((l, i) => {
@@ -535,7 +332,7 @@ function EditarParcelas({
           Editar parcelas
         </Button>
       }
-      podeSalvar={!acimaDaTabela && erroDoPlano(total, linhas) === null}
+      podeSalvar={erroDoTotal === null && !acimaDaTabela && erroDoPlano(total, linhas) === null}
       aoAbrir={() => {
         setLinhas(linhasDasParcelas(cobranca.parcelas));
         setNovoTotal(null);
@@ -574,6 +371,7 @@ function EditarParcelas({
               {`antes: ${formatarMoeda(cobranca.amount, moeda)}`}
             </span>
           </div>
+          <FieldError mensagem={erroDoTotal} pequeno />
           <FieldError
             mensagem={acimaDaTabela ? "O valor de tabela não pode ser menor que o valor cobrado" : null}
             pequeno

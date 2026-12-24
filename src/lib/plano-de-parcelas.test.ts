@@ -93,6 +93,7 @@ describe("erroDoPlano", () => {
     expect(erroDoPlano(100, [linha("-5")])).toBe("Informe um valor maior que zero.");
     expect(erroDoPlano(100, [linha("")])).toBe("Informe um valor maior que zero.");
     expect(erroDoPlano(1000, [linha("333,3351")])).toBe("Valor com mais de dois decimais.");
+    expect(erroDoPlano(3000500, [linha("3000,500")])).toBe("Confira o valor: 3000,500.");
     expect(erroDoPlano(100, [linha("50")])).toBe(
       "A soma das parcelas precisa fechar com o total.",
     );

@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Cobranca } from "@/features/financeiro/consultas-locais";
 import { criarCobranca, editarParcelas } from "@/features/financeiro/escritas-locais";
-import { gravou } from "@/lib/action-state";
+import { falhou, gravou } from "@/lib/action-state";
+import { hojeEmSaoPaulo } from "@/lib/formatar";
 import { parseMoney } from "@/lib/numbers";
 import { formatarMoeda } from "@/lib/totals";
 
@@ -358,6 +359,15 @@ describe("Nova cobrança", () => {
     expect(criar().disabled).toBe(true);
   });
 
+  it("valor com três casas avisa embaixo do campo e trava Criar cobrança", async () => {
+    await abrir();
+
+    mudar("Valor cobrado", "10.000,005");
+
+    expect(screen.getByText("Valor com mais de dois decimais.")).toBeTruthy();
+    expect(criar().disabled).toBe(true);
+  });
+
   it("o campo Entrada não existe mais", async () => {
     await abrir();
     expect(screen.queryByLabelText(/Entrada/)).toBeNull();
@@ -382,6 +392,344 @@ describe("Nova cobrança", () => {
       [16000, "pix"],
       [15000, "cartao"],
     ]);
+  });
+});
+
+/**
+ * Nova cobrança com uma parte em cada moeda (REC-13): US$ 3.000 + R$ 10.000
+ * numa janela só. Com uma parte, nada muda; com duas, cada uma tem os campos
+ * e a tabela dela, e as moedas nunca se repetem.
+ */
+describe("Nova cobrança em duas moedas", () => {
+  beforeEach(() => {
+    vi.mocked(criarCobranca).mockReset();
+    vi.mocked(criarCobranca).mockResolvedValue(gravou());
+  });
+
+  const ADICIONAR = "+ Adicionar parte em outra moeda";
+  const PERGUNTA = "O que foi preenchido na parte 2 se perde.";
+  type Escopo = Pick<typeof screen, "getByLabelText" | "getByRole">;
+
+  const parte = (n: number) => within(screen.getByRole("group", { name: `Parte ${n}` }));
+  const campo = (onde: Escopo, rotulo: string) =>
+    onde.getByLabelText(rotulo) as HTMLInputElement | HTMLSelectElement;
+  const mudar = (onde: Escopo, rotulo: string, value: string) =>
+    fireEvent.change(campo(onde, rotulo), { target: { value } });
+  const clicar = (onde: Escopo, name: string) =>
+    fireEvent.click(onde.getByRole("button", { name }));
+  const criarAsDuas = () =>
+    screen.getByRole("button", { name: "Criar cobranças" }) as HTMLButtonElement;
+  const umaParteSo = () => {
+    expect(screen.queryByRole("group", { name: /^Parte/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Criar cobrança" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: ADICIONAR })).toBeTruthy();
+    for (const rotulo of ["Valor cobrado", "Moeda", "Valor de tabela (opcional)", "Parcelas"]) {
+      expect(screen.getAllByLabelText(rotulo)).toHaveLength(1);
+    }
+  };
+
+  async function abrir() {
+    online(false);
+    render(<Cobrancas personId="p1" />);
+    await act(async () => {});
+    clicar(screen, "Nova cobrança");
+  }
+  /** O combinado da spec: US$ 3.000 à vista em cripto + R$ 10.000 em 2x no Pix. */
+  async function preencherAsDuas() {
+    await abrir();
+    mudar(screen, "O que está sendo cobrado", "EB-1A — honorários");
+    mudar(screen, "Moeda", "USD");
+    mudar(screen, "Valor cobrado", "3000");
+    mudar(screen, "Forma de pagamento", "cripto");
+    clicar(screen, ADICIONAR);
+    mudar(parte(2), "Valor cobrado", "10000");
+    mudar(parte(2), "Parcelas", "2");
+  }
+
+  it("com uma parte: sem moldura, e um valor de cada campo no envio (critério 2)", async () => {
+    await abrir();
+    umaParteSo();
+    expect(screen.queryByText(/^Total: /)).toBeNull();
+
+    mudar(screen, "O que está sendo cobrado", "EB-1A");
+    mudar(screen, "Valor cobrado", "1000");
+    mudar(screen, "Valor de tabela (opcional)", "1200");
+    clicar(screen, "Criar cobrança");
+    await vi.waitFor(() => expect(criarCobranca).toHaveBeenCalledTimes(1));
+
+    const dados = vi.mocked(criarCobranca).mock.calls[0][1];
+    expect(dados.getAll("title")).toEqual(["EB-1A"]);
+    expect(dados.getAll("amount")).toEqual(["1000"]);
+    expect(dados.getAll("list_amount")).toEqual(["1200"]);
+    expect(dados.getAll("currency")).toEqual(["BRL"]);
+    expect(dados.getAll("parcelas")).toHaveLength(1);
+  });
+
+  it.each([
+    ["BRL", "USD"],
+    ["USD", "BRL"],
+  ])("parte 1 em %s: a parte 2 abre em %s, vazia, e o botão some (critério 3)", async (de, outra) => {
+    await abrir();
+    mudar(screen, "Moeda", de);
+    mudar(screen, "Valor cobrado", "31000");
+    mudar(screen, "Parcelas", "2");
+    mudar(screen, "Valor da parcela 1", "16000");
+    const antes = campo(screen, "Valor cobrado");
+
+    clicar(screen, ADICIONAR);
+
+    // O mesmo campo, não uma cópia: a parte 1 não é remontada.
+    expect(campo(parte(1), "Valor cobrado")).toBe(antes);
+    expect(campo(parte(1), "Valor cobrado").value).toBe("31000");
+    expect(campo(parte(1), "Valor da parcela 1").value).toBe("16000");
+    expect(campo(parte(1), "Moeda").value).toBe(de);
+    expect(campo(parte(2), "Moeda").value).toBe(outra);
+    expect(campo(parte(2), "Valor cobrado").value).toBe("");
+    expect(campo(parte(2), "Valor de tabela (opcional)").value).toBe("");
+    expect(campo(parte(2), "Parcelas").value).toBe("1");
+    expect(campo(parte(2), "Primeiro vencimento").value).toBe(hojeEmSaoPaulo());
+    expect(campo(parte(2), "Forma de pagamento").value).toBe("pix");
+    expect(screen.queryByRole("button", { name: ADICIONAR })).toBeNull();
+    expect(parte(1).queryByRole("button", { name: "Remover" })).toBeNull();
+  });
+
+  it("trocar a moeda de uma parte troca a da outra, e só ela (critério 4)", async () => {
+    await abrir();
+    mudar(screen, "Valor cobrado", "31000");
+    mudar(screen, "Parcelas", "2");
+    mudar(screen, "Valor da parcela 1", "16000");
+    clicar(screen, ADICIONAR);
+    mudar(parte(2), "Valor cobrado", "500");
+    mudar(parte(2), "Valor da parcela 1", "400");
+    const moedas = () => [1, 2].map((n) => campo(parte(n), "Moeda").value);
+
+    mudar(parte(1), "Moeda", "USD");
+    expect(moedas()).toEqual(["USD", "BRL"]);
+    mudar(parte(2), "Moeda", "USD");
+    expect(moedas()).toEqual(["BRL", "USD"]);
+
+    expect(campo(parte(1), "Valor cobrado").value).toBe("31000");
+    expect(campo(parte(1), "Valor da parcela 1").value).toBe("16000");
+    expect(campo(parte(2), "Valor cobrado").value).toBe("500");
+    expect(campo(parte(2), "Valor da parcela 1").value).toBe("400");
+  });
+
+  it("Criar cobranças só libera com as duas partes fechadas (critério 5)", async () => {
+    await abrir();
+    mudar(screen, "Valor cobrado", "3000");
+    clicar(screen, ADICIONAR);
+    expect(criarAsDuas().disabled).toBe(true);
+
+    mudar(parte(2), "Valor cobrado", "10000");
+    expect(criarAsDuas().disabled).toBe(false);
+
+    mudar(parte(1), "Valor da parcela 1", "2000");
+    expect(criarAsDuas().disabled).toBe(true);
+    mudar(parte(1), "Valor da parcela 1", "3000");
+    expect(criarAsDuas().disabled).toBe(false);
+
+    mudar(parte(2), "Valor da parcela 1", "9000");
+    expect(criarAsDuas().disabled).toBe(true);
+    mudar(parte(2), "Valor da parcela 1", "10000");
+    expect(criarAsDuas().disabled).toBe(false);
+
+    mudar(parte(2), "Valor cobrado", "10.000,005");
+    expect(parte(2).getByText("Valor com mais de dois decimais.")).toBeTruthy();
+    expect(criarAsDuas().disabled).toBe(true);
+  });
+
+  it("mexer na tabela de uma parte não muda a da outra (critério 6)", async () => {
+    await preencherAsDuas();
+
+    mudar(parte(1), "Valor da parcela 1", "2500");
+
+    expect(campo(parte(2), "Valor da parcela 1").value).toBe("5000");
+    expect(parte(1).getByRole("button", { name: "Dividir igual de novo" })).toBeTruthy();
+    expect(parte(2).queryByRole("button", { name: "Dividir igual de novo" })).toBeNull();
+
+    // E a parte 2, que ninguém mexeu, continua se dividindo sozinha.
+    mudar(parte(2), "Parcelas", "4");
+    expect(campo(parte(2), "Valor da parcela 4").value).toBe("2500");
+    expect(campo(parte(1), "Valor da parcela 1").value).toBe("2500");
+  });
+
+  it("Remover a parte 2 intocada não pergunta, mesmo com a moeda trocada (critério 7)", async () => {
+    await abrir();
+    mudar(screen, "Valor cobrado", "3000");
+    clicar(screen, ADICIONAR);
+    mudar(parte(2), "Moeda", "BRL");
+
+    clicar(parte(2), "Remover");
+
+    umaParteSo();
+    expect(screen.queryByText(PERGUNTA)).toBeNull();
+    expect(campo(screen, "Valor cobrado").value).toBe("3000");
+    // A parte 1 fica como está, inclusive a moeda.
+    expect(campo(screen, "Moeda").value).toBe("USD");
+    expect(criarCobranca).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, () => void]>([
+    ["valor", () => mudar(parte(2), "Valor cobrado", "10000")],
+    ["valor de tabela", () => mudar(parte(2), "Valor de tabela (opcional)", "12000")],
+    ["quantidade de parcelas", () => mudar(parte(2), "Parcelas", "2")],
+    ["vencimento", () => mudar(parte(2), "Primeiro vencimento", "2999-01-10")],
+    ["forma", () => mudar(parte(2), "Forma de pagamento", "cripto")],
+    [
+      "parcela mexida",
+      () => {
+        mudar(parte(2), "Valor cobrado", "10000");
+        mudar(parte(2), "Forma da parcela 1", "cripto");
+        mudar(parte(2), "Valor cobrado", "");
+      },
+    ],
+  ])("Remover a parte 2 com %s pergunta antes (critério 7)", async (_o, mexer) => {
+    await abrir();
+    clicar(screen, ADICIONAR);
+    mexer();
+    const valor = campo(parte(2), "Valor cobrado").value;
+
+    clicar(parte(2), "Remover");
+    expect(parte(2).getByText(PERGUNTA)).toBeTruthy();
+
+    clicar(parte(2), "Manter a parte 2");
+    expect(screen.queryByText(PERGUNTA)).toBeNull();
+    expect(campo(parte(2), "Valor cobrado").value).toBe(valor);
+
+    clicar(parte(2), "Remover");
+    clicar(parte(2), "Remover mesmo assim");
+    umaParteSo();
+
+    // Adicionada de novo, começa vazia e sem a pergunta aberta.
+    clicar(screen, ADICIONAR);
+    expect(campo(parte(2), "Valor cobrado").value).toBe("");
+    expect(screen.queryByText(PERGUNTA)).toBeNull();
+    expect(criarCobranca).not.toHaveBeenCalled();
+  });
+
+  it("os botões novos não enviam o formulário, nem com Enter (foco 5)", async () => {
+    await abrir();
+    const tipo = (name: string) =>
+      (screen.getByRole("button", { name }) as HTMLButtonElement).type;
+
+    expect(tipo(ADICIONAR)).toBe("button");
+    clicar(screen, ADICIONAR);
+    mudar(parte(2), "Valor cobrado", "10000");
+    expect(tipo("Remover")).toBe("button");
+    clicar(parte(2), "Remover");
+    expect(tipo("Remover mesmo assim")).toBe("button");
+    expect(tipo("Manter a parte 2")).toBe("button");
+  });
+
+  it("o erro da parte 2 sai da tela com ela, e sobra uma cobrança só (critério 7)", async () => {
+    vi.mocked(criarCobranca).mockResolvedValueOnce(falhou("Parte 2: Confira o valor de tabela."));
+    await preencherAsDuas();
+    fireEvent.click(criarAsDuas());
+    await vi.waitFor(() =>
+      expect(screen.getByText("Parte 2: Confira o valor de tabela.")).toBeTruthy(),
+    );
+
+    clicar(parte(2), "Remover");
+    expect(screen.getByText("Parte 2: Confira o valor de tabela.")).toBeTruthy();
+    clicar(parte(2), "Remover mesmo assim");
+    expect(screen.queryByText(/^Parte 2: /)).toBeNull();
+    expect(criarCobranca).toHaveBeenCalledTimes(1);
+
+    clicar(screen, "Criar cobrança");
+    await vi.waitFor(() => expect(criarCobranca).toHaveBeenCalledTimes(2));
+    const dados = vi.mocked(criarCobranca).mock.calls[1][1];
+    expect(dados.getAll("title")).toEqual(["EB-1A — honorários"]);
+    expect(dados.getAll("amount")).toEqual(["3000"]);
+    expect(dados.getAll("list_amount")).toEqual([""]);
+    expect(dados.getAll("currency")).toEqual(["USD"]);
+    expect(dados.getAll("parcelas")).toHaveLength(1);
+  });
+
+  it("o total mostra os dois valores lado a lado, na ordem das partes (critério 8)", async () => {
+    // O `getByText` troca o espaço duro do `Intl` pelo comum.
+    await abrir();
+    mudar(screen, "Moeda", "USD");
+    clicar(screen, ADICIONAR);
+    expect(screen.queryByText(/^Total: /)).toBeNull();
+
+    mudar(parte(2), "Valor cobrado", "10000");
+    expect(screen.getByText("Total: R$ 10.000")).toBeTruthy();
+    mudar(parte(1), "Valor cobrado", "3000");
+    expect(screen.getByText("Total: US$ 3.000 + R$ 10.000")).toBeTruthy();
+
+    // Valor que a própria tela recusa não vira três milhões no total.
+    mudar(parte(1), "Valor cobrado", "3000,500");
+    expect(parte(1).getByText("Confira o valor: 3000,500.")).toBeTruthy();
+    expect(screen.getByText("Total: R$ 10.000")).toBeTruthy();
+  });
+
+  it("a janela alarga com duas partes, e volta com uma", async () => {
+    // Dentro da moldura, valor de seis dígitos era cortado na largura comum.
+    await abrir();
+    expect(screen.getByRole("dialog")).toHaveClass("sm:max-w-lg");
+
+    clicar(screen, ADICIONAR);
+    expect(screen.getByRole("dialog")).toHaveClass("sm:max-w-xl");
+    expect(screen.getByRole("dialog")).not.toHaveClass("sm:max-w-lg");
+
+    clicar(parte(2), "Remover");
+    expect(screen.getByRole("dialog")).toHaveClass("sm:max-w-lg");
+  });
+
+  it("US$ 3.000 em cripto + R$ 10.000 em 2x vão para a ação na ordem da tela (critério 1)", async () => {
+    await preencherAsDuas();
+    mudar(parte(2), "Valor de tabela (opcional)", "12000");
+
+    fireEvent.click(criarAsDuas());
+    await vi.waitFor(() => expect(criarCobranca).toHaveBeenCalledTimes(1));
+
+    const dados = vi.mocked(criarCobranca).mock.calls[0][1];
+    expect(dados.getAll("title")).toEqual(["EB-1A — honorários"]);
+    expect(dados.getAll("person_id")).toEqual(["p1"]);
+    expect(dados.getAll("amount")).toEqual(["3000", "10000"]);
+    expect(dados.getAll("list_amount")).toEqual(["", "12000"]);
+    expect(dados.getAll("currency")).toEqual(["USD", "BRL"]);
+    const planos = dados
+      .getAll("parcelas")
+      .map((p) =>
+        JSON.parse(p as string).map((x: { amount: number; method: string }) => [x.amount, x.method]),
+      );
+    expect(planos).toEqual([
+      [[3000, "cripto"]],
+      [
+        [5000, "pix"],
+        [5000, "pix"],
+      ],
+    ]);
+  });
+
+  it("sem internet, as duas aparecem com o selo e os totais separados (critério 14)", async () => {
+    online(false);
+    cobrancas = [
+      { ...cobranca("a", "USD", [[3000, "2999-01-10", null]]), pendente: true },
+      { ...cobranca("b", "BRL", [[10000, "2999-01-10", null]]), pendente: true },
+    ];
+    render(<Cobrancas personId="p1" />);
+    await act(async () => {});
+
+    expect(screen.getAllByText("Só neste aparelho")).toHaveLength(2);
+    expect(screen.getByRole("group", { name: "Totais em USD" }).textContent).toContain(
+      `Contratado${formatarMoeda(3000, "USD")}`,
+    );
+    expect(screen.getByRole("group", { name: "Totais em BRL" }).textContent).toContain(
+      `Contratado${formatarMoeda(10000, "BRL")}`,
+    );
+  });
+
+  it("fechar e reabrir começa com uma parte vazia", async () => {
+    await preencherAsDuas();
+    clicar(screen, "Cancelar");
+    clicar(screen, "Nova cobrança");
+
+    umaParteSo();
+    expect(campo(screen, "O que está sendo cobrado").value).toBe("");
+    expect(campo(screen, "Valor cobrado").value).toBe("");
+    expect(campo(screen, "Moeda").value).toBe("BRL");
   });
 });
 
@@ -539,6 +887,19 @@ describe("Editar parcelas", () => {
 
     expect(janela().queryByLabelText(/^Valor da parcela/)).toBeNull();
     expect(janela().getByText(`Faltam ${real(1500)}`)).toBeTruthy();
+    expect(salvar().disabled).toBe(true);
+  });
+
+  it("Mudar o total com três casas avisa embaixo do campo e trava Salvar", async () => {
+    await abrir();
+
+    fireEvent.click(janela().getByRole("button", { name: "Mudar o total" }));
+    fireEvent.change(janela().getByLabelText("Total"), { target: { value: "31.000,005" } });
+    // A soma fecha em centavos: quem trava é só o valor digitado.
+    fireEvent.change(valor(2), { target: { value: "15500,01" } });
+
+    expect(janela().queryByText(/^(Faltam|Sobram)/)).toBeNull();
+    expect(janela().getByText("Valor com mais de dois decimais.")).toBeTruthy();
     expect(salvar().disabled).toBe(true);
   });
 

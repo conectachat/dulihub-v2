@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { parseCotacao, parseMoney } from "@/lib/numbers";
+import { erroDoValorDigitado, parseCotacao, parseMoney } from "@/lib/numbers";
 import { METODOS } from "@/lib/parcelas";
 import { erroDoPlano, type LinhaDoPlano } from "@/lib/plano-de-parcelas";
 
@@ -12,7 +12,32 @@ import { erroDoPlano, type LinhaDoPlano } from "@/lib/plano-de-parcelas";
  * o valor, gravado em silêncio num campo que vira cobrança.
  */
 
-const dinheiro = z.string().nullish().transform(parseMoney);
+// O texto cru é conferido antes de virar número: depois de `parseMoney`,
+// "3000,500" já é três milhões e não há como saber o que foi digitado.
+const dinheiro = z
+  .string()
+  .nullish()
+  .transform((texto, ctx) => {
+    const erro = erroDoValorDigitado(texto);
+    if (erro) {
+      ctx.addIssue({ code: "custom", message: erro });
+      return z.NEVER;
+    }
+    return parseMoney(texto);
+  });
+
+/** Opcional: vazio é nulo; preenchido, tem de ser um valor que se guarda. */
+const valorDeTabela = z
+  .string()
+  .nullish()
+  .transform((texto, ctx) => {
+    const n = parseMoney(texto);
+    if (texto?.trim() && (n === null || erroDoValorDigitado(texto))) {
+      ctx.addIssue({ code: "custom", message: "Confira o valor de tabela." });
+      return z.NEVER;
+    }
+    return n;
+  });
 
 const dataISO = z
   .string()
@@ -73,9 +98,13 @@ export const cobrancaSchema = z
       .string()
       .nullish()
       .transform((v) => (typeof v === "string" && v ? v : null)),
-    title: z.string().trim().min(1, "Informe o que está sendo cobrado").max(120),
+    title: z
+      .string()
+      .trim()
+      .min(1, "Informe o que está sendo cobrado")
+      .max(120, "O nome da cobrança é longo demais. Use até 120 caracteres."),
     amount: dinheiro,
-    list_amount: dinheiro,
+    list_amount: valorDeTabela,
     currency: z.enum(["BRL", "USD"]).default("BRL"),
     parcelas: plano,
   })

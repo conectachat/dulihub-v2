@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/dialog";
 import { signOut } from "@/features/auth/actions";
 import { armazemDaFila } from "@/lib/local/banco-da-fila";
+import { esperaServidor } from "@/lib/local/fila";
 import { apagarDadosDoUsuario } from "@/lib/local/limpeza";
 import { filaDoUsuario } from "@/lib/local/sincronizador";
 import { useUsuarioLocal } from "@/lib/local/usuario";
@@ -52,7 +53,7 @@ export function Sair({ collapsed }: { collapsed: boolean }) {
         armazemDaFila(fila).listar(),
         fila.observacoes.count(),
       ]);
-      return itens.length + pedacos;
+      return itens.filter(esperaServidor).length + pedacos;
     },
     [userId],
     0,

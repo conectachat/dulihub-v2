@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/dialog";
 import type { ActionState } from "@/lib/action-state";
 import { useFormulario } from "@/lib/use-formulario";
+import { cn } from "@/lib/utils";
 
 /**
  * O que o aviso pode fazer: fechar o diálogo, ou reenviar com confirmação —
@@ -40,6 +41,19 @@ export function useDispensarAviso(): () => void {
   // Fora de um FormDialog não há aviso a tirar — e não fazer nada calado
   // desligaria a proteção sem ninguém perceber.
   if (!dispensar) throw new Error("useDispensarAviso só funciona dentro de um FormDialog.");
+  return dispensar;
+}
+
+const DispensarErro = createContext<(() => void) | null>(null);
+
+/**
+ * Para quem tira da tela o pedaço do formulário de que o erro falava: a frase
+ * sai junto. Vale só para a última resposta — a seguinte aparece normalmente,
+ * mesmo com o mesmo texto.
+ */
+export function useDispensarErro(): () => void {
+  const dispensar = useContext(DispensarErro);
+  if (!dispensar) throw new Error("useDispensarErro só funciona dentro de um FormDialog.");
   return dispensar;
 }
 
@@ -79,6 +93,7 @@ export function FormDialog<E extends ActionState = ActionState>({
   aviso,
   aoAbrir,
   podeSalvar = true,
+  larga = false,
   children,
 }: {
   acao: Acao<E>;
@@ -107,6 +122,8 @@ export function FormDialog<E extends ActionState = ActionState>({
    * schema da ação confere de novo (a soma das parcelas aberta, D4).
    */
   podeSalvar?: boolean;
+  /** Um pouco mais de largura, para tabela dentro de moldura. */
+  larga?: boolean;
   /** Os campos. */
   children: React.ReactNode;
 }) {
@@ -127,7 +144,9 @@ export function FormDialog<E extends ActionState = ActionState>({
 
       {/* Altura máxima e rolagem própria: o Radix trava a rolagem da página,
           e no celular a oportunidade com contato novo passa da tela. */}
-      <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-lg">
+      <DialogContent
+        className={cn("max-h-[90svh] overflow-y-auto", larga ? "sm:max-w-xl" : "sm:max-w-lg")}
+      >
         <DialogHeader>
           <DialogTitle>{titulo}</DialogTitle>
           {descricao ? <DialogDescription>{descricao}</DialogDescription> : null}
@@ -194,6 +213,9 @@ function CorpoDoFormulario<E extends ActionState>({
   // Senão a confirmação levaria um valor que ninguém conferiu (I2).
   const [alterado, setAlterado] = useState(false);
   const dispensar = () => setAlterado(true);
+  // A resposta cujo erro foi dispensado, e não um sim/não: a próxima é outro
+  // objeto, e o erro dela aparece sem ninguém precisar religar nada.
+  const [erroDispensado, setErroDispensado] = useState<E | null>(null);
 
   const acoes: AcoesDoAviso = {
     fechar,
@@ -218,11 +240,15 @@ function CorpoDoFormulario<E extends ActionState>({
       onChange={dispensar}
       className="space-y-4"
     >
-      <DispensarAviso.Provider value={dispensar}>{children}</DispensarAviso.Provider>
+      <DispensarAviso.Provider value={dispensar}>
+        <DispensarErro.Provider value={() => setErroDispensado(estado)}>
+          {children}
+        </DispensarErro.Provider>
+      </DispensarAviso.Provider>
 
       {avisoNaTela ? <Fragment key={estado.token}>{avisoNaTela}</Fragment> : null}
 
-      <FieldError mensagem={estado.error} />
+      <FieldError mensagem={erroDispensado === estado ? null : estado.error} />
 
       <DialogFooter>
         <Button type="button" variant="outline" onClick={fechar}>

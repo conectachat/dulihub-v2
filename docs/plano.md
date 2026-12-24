@@ -32,7 +32,7 @@ se encaixam: `docs/spec.md` §12.
 | Processo | Status e campos do USCIS, inclusive quando a resposta da RFE foi enviada; abas **Etapas** (tabela com status, data prevista e de conclusão, sub-etapas em grupo), **Documentos** (pastas, envio, visualizar, aprovar, recusar com motivo, resolver) e **Observações** (editor estilo Notion, várias pessoas ao mesmo tempo); para o Renato, **Conversas** com o Claude lendo a pasta do cliente no OneDrive (abaixo, "Conversas com o Claude") |
 | Configurações | Etapas do funil, tags, catálogo de pastas, tipos de visto, status de etapa e **Parceiros** (nome, país, documento fiscal, endereço, e-mail e telefone — os dados da invoice; só o dono da Duli cadastra) — **abre e grava sem internet**, e sincroniza sozinha |
 | Sincronização | O que este aparelho gravou e o servidor ainda não recebeu; o que ele recusou, com o motivo |
-| Financeiro | **A receber**: cobrança por cliente, parcelas com vencimento, baixa (em dólar, a cotação é opcional: o dinheiro pode ficar em dólar e ser convertido depois), mudar o vencimento combinado com o cliente (fica no histórico), e o que venceu. Abre e grava sem internet |
+| Financeiro | **A receber**: cobrança por cliente (o combinado em dólar e em reais nasce como duas cobranças, na mesma janela), parcelas com vencimento, baixa (em dólar, a cotação é opcional: o dinheiro pode ficar em dólar e ser convertido depois), mudar o vencimento combinado com o cliente (fica no histórico), e o que venceu. Abre e grava sem internet |
 
 ### Dados
 
@@ -51,7 +51,7 @@ Tudo roda sozinho em cada push.
 | Camada | O que pega |
 |---|---|
 | Trava de commit (`.githooks/pre-commit`) | Erro de tipo e de lint — o commit nem acontece |
-| 1043 testes de unidade e componente | Regras, formatação, telas de etapas e documentos, sincronização em tempo real, editor montado sobre Supabase falso, fila de gravações offline, as contas do a receber — arredondamento de parcela, vencimento que não pula de mês, conversão que exige cotação — e a ficha de cadastro: CPF conferido pelos dígitos, erro apontado no campo, recusa que não apaga o que foi digitado |
+| 1518 testes de unidade e componente | Regras, formatação, telas de etapas e documentos, sincronização em tempo real, editor montado sobre Supabase falso, fila de gravações offline, as contas do a receber — arredondamento de parcela, vencimento que não pula de mês, conversão que exige cotação — e a ficha de cadastro: CPF conferido pelos dígitos, erro apontado no campo, recusa que não apaga o que foi digitado |
 | 353 testes de RLS | Uma organização não enxerga nem altera dado da outra — tabelas, arquivos e o canal em tempo real; regras de negócio no banco (pasta só resolve com tudo aprovado, processo só se liga a negócio do mesmo contato); e que a fila, ao subir, passa pela mesma RLS; cobrança e parcela isoladas por organização; e a porta do anônimo: sem token não lê nada, com token altera só uma pessoa, só os campos da ficha, uma vez |
 | 56 testes de fumaça | Cada tela abre com login de verdade, inclusive com um processo real; a Início e o quadro do CRM carregam sem falhar — o 200 sozinho não provaria, porque a falha aparece como aviso dentro da página; e a ficha de cadastro abre **sem** login pelo link, e dá 404 sem ele |
 
@@ -484,6 +484,32 @@ O que falta:
 - Risco conhecido, ainda sem decisão: um endereço da web que resolva para fora na conferência e para
   dentro da VPS na abertura (*DNS rebinding*) passaria pela cerca do `WebFetch`.
   Atenuante: o Claude não roda comandos e só escreve em `_Claude`.
+
+### Nova cobrança em duas moedas (24/dez)
+
+Pedido do Renato: um cliente combinou pagar parte em dólar e parte em reais, e
+a "Nova cobrança" só aceitava uma moeda. Desenho:
+`docs/superpowers/specs/2026-12-24-cobranca-em-duas-moedas-design.md`. Plano:
+`docs/superpowers/plans/2026-12-24-cobranca-em-duas-moedas.md`. Requisito:
+REC-13. Sem migration.
+
+- **Criar:** "+ Adicionar parte em outra moeda" abre a Parte 2, com valor,
+  valor de tabela e parcelas próprios. Cada parte vira uma cobrança, com
+  " (US$)" ou " (R$)" no nome. Os dois itens entram na fila juntos ou nenhum, e
+  sobem sem depender um do outro.
+- **O que subiu continua na tela:** em toda a fila, não só na cobrança, o item
+  aceito fica como `enviada` até uma leitura completa trazer a linha. Antes ele
+  saía na hora, e a cobrança sumia se a rede caísse logo depois (M19).
+- **Recusados antes de guardar:** mais de dois decimais, valor acima do teto da
+  coluna, milhar malformado, valor de tabela ilegível e nome longo demais.
+- **Limite conhecido:** se a leitura falhar no meio, a linha `enviada` cobre a
+  mudança que outra pessoa fez na mesma linha, até a próxima leitura completa.
+- **Limite conhecido:** se o servidor recusar uma das duas cobranças, a outra é
+  criada; a recusada espera em Configurações › Sincronização.
+- **Ficou para depois:** com duas abas enviando a mesma fila, a recusa atrasada
+  de uma pode marcar como conflito um item que dependia do que a outra já
+  enviou ("Tentar de novo" resolve); e levar o foco do teclado ao campo certo
+  ao adicionar ou remover a Parte 2.
 
 ---
 

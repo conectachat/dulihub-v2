@@ -42,7 +42,7 @@ afterEach(async () => {
   await BancoDaFila.delete(`dulihub-fila-${USUARIO}`);
 });
 
-async function enfileirarUma() {
+async function enfileirarUma(estado: "pendente" | "enviada" = "pendente") {
   await fila.fila.put({
     id: "i1",
     alvo: "t1",
@@ -50,7 +50,7 @@ async function enfileirarUma() {
     passos: [{ tipo: "delete", tabela: "tags", id: "t1" }],
     rotulo: "Excluir a tag EB-1A",
     criada_em: "2026-09-21T10:00:00Z",
-    estado: "pendente",
+    estado,
     enviada_em: null,
     motivo: null,
   });
@@ -81,6 +81,23 @@ describe("sair", () => {
 
     expect(await screen.findByText("1 alteração ainda não subiu")).toBeTruthy();
     expect(screen.getByRole("button", { name: /continuar conectado/i })).toBeTruthy();
+  });
+
+  it("o que já subiu e só espera a leitura não segura a saída", async () => {
+    await enfileirarUma("enviada");
+    render(<Sair collapsed={false} />);
+    const botao = () => screen.getByRole("button", { name: "Sair" });
+    await screen.findByRole("button", { name: "Sair" });
+
+    // A pendente ao lado prova que a leitura da fila respondeu; sem ela, o
+    // botão tem de voltar a sair direto, com a enviada ainda na fila.
+    const enviada = (await fila.fila.get("i1"))!;
+    await fila.fila.put({ ...enviada, id: "i2", estado: "pendente", enviada_em: null });
+    await waitFor(() => expect(botao()).toHaveAttribute("type", "button"));
+    await fila.fila.delete("i2");
+    await waitFor(() => expect(botao()).toHaveAttribute("type", "submit"));
+
+    expect(await fila.fila.count()).toBe(1);
   });
 
   it("sair apaga o espelho e a fila deste aparelho", async () => {

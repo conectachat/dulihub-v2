@@ -113,7 +113,7 @@ ela. **Esforço:** P pequeno (horas) · M médio (um dia) · G grande (vários d
 | M16 | "Gerar novo link" cancela o anterior e depois cria o novo; se a segunda parte falhar, o lead fica sem link | `cadastro/actions.ts:84` | P |
 | M17 | "Cliente não volta a ser lead" só é garantido pela tela | banco | P |
 | M18 | Excluir cobrança, inclusive com parcelas pagas, é permitido a qualquer membro | `0033` | P |
-| M19 | Depois que uma gravação sobe, a linha "volta atrás" por um instante até a cópia atualizar | `sincronizador.ts:68` | P |
+| M19 | Depois que uma gravação sobe, a linha "volta atrás" por um instante até a cópia atualizar. **Resolvido em 24/dez** (REC-13): o item que subiu fica na fila como `enviada` até uma leitura completa | `sincronizador.ts:68` | P |
 | M20 | Pedido de sincronia durante outra sincronia é descartado; a gravação espera até 1 minuto | `sincronizador.ts:85` | P |
 | M21 | Confirmação de exclusão ignora erro de rede e pode contar como feita | `transporte-da-fila.ts:50` | P |
 | M22 | Tags do contato na cópia offline podem ficar velhas para sempre (a recarga prometida não existe) | `espelho.ts` | P |
