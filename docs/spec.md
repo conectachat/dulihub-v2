@@ -253,7 +253,7 @@ Dizer o que precisa de atenção hoje.
 |---|---|---|---|
 | FIC-1 | Link de uso único, 15 dias, um aberto por contato. *Entrega 4b: o link com a forma de pagamento vale 3 dias úteis, de segunda a sexta, sem feriados* *Entrega 4b (23/nov): `private.fim_do_prazo_em_dias_uteis` (0064), provada com datas fixas* | P0 | ✅ |
 | FIC-2 | Campos do PDF: dados pessoais, documentos, endereço, dependentes; CPF conferido | P0 | ✅ |
-| FIC-3 | Ao enviar, atualiza o contato, guarda o declarado e o anterior, avisa na Início | P0 | ✅ |
+| FIC-3 | Ao enviar, atualiza o contato, guarda o declarado e o anterior, avisa na Início. *24/dez: com o link em aberto, o cartão Dados cadastrais relê sozinho ao voltar à aba e a cada 30 s* | P0 | ✅ |
 | FIC-4 | Enviar pelo WhatsApp com a mensagem pronta | P0 | ✅ |
 | FIC-5 | Rascunho: o lead pode parar e voltar sem perder o que digitou | P1 | ⬜ |
 | FIC-6 | Endereço preenchido pelo CEP | P2 | ⬜ |
