@@ -21,7 +21,11 @@ import {
   SquareIcon,
 } from 'lucide-react';
 import { KEYS } from 'platejs';
-import { useEditorRef, useSelectionFragmentProp } from 'platejs/react';
+import {
+  useEditorRef,
+  useEditorSelector,
+  useSelectionFragmentProp,
+} from 'platejs/react';
 
 import {
   DropdownMenu,
@@ -112,6 +116,12 @@ export function TurnIntoToolbarButton(props: DropdownMenuProps) {
     defaultValue: KEYS.p,
     getProp: (node) => getBlockType(node as TElement),
   });
+  // O toggle só recolhe na raiz: em coluna ou tabela ele não funcionaria.
+  const naRaiz = useEditorSelector(
+    (editor) =>
+      !editor.api.some({ match: { type: [KEYS.column, KEYS.td, KEYS.th] } }),
+    []
+  );
   const selectedItem = React.useMemo(
     () =>
       turnIntoItems.find((item) => item.value === (value ?? KEYS.p)) ??
@@ -147,7 +157,9 @@ export function TurnIntoToolbarButton(props: DropdownMenuProps) {
           }}
           label="Transformar em"
         >
-          {turnIntoItems.map(({ icon, label, value: itemValue }) => (
+          {turnIntoItems
+            .filter((item) => naRaiz || item.value !== KEYS.toggle)
+            .map(({ icon, label, value: itemValue }) => (
             <DropdownMenuRadioItem
               key={itemValue}
               className="min-w-[180px] pl-2 *:first:[span]:hidden"

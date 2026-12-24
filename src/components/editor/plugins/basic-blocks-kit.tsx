@@ -1,10 +1,6 @@
 'use client';
 
-import {
-  BlockquoteRules,
-  HeadingRules,
-  HorizontalRuleRules,
-} from '@platejs/basic-nodes';
+import { HeadingRules } from '@platejs/basic-nodes';
 import {
   BlockquotePlugin,
   H1Plugin,
@@ -15,7 +11,15 @@ import {
   H6Plugin,
   HorizontalRulePlugin,
 } from '@platejs/basic-nodes/react';
-import { ParagraphPlugin } from 'platejs/react';
+import { KEYS } from 'platejs';
+import { type PlateEditor, ParagraphPlugin } from 'platejs/react';
+
+import { regraDeInicio } from '@/components/editor/regra-de-inicio';
+import {
+  alternarBloco,
+  inserirDivisor,
+  virarBloco,
+} from '@/components/editor/transforms';
 
 import { BlockquoteElement } from '@/components/ui/blockquote-node';
 import {
@@ -92,14 +96,22 @@ export const BasicBlocksKit = [
     shortcuts: { toggle: { keys: 'mod+alt+6' } },
   }),
   BlockquotePlugin.configure({
-    inputRules: [BlockquoteRules.markdown()],
+    inputRules: [
+      regraDeInicio(/^>$/, ' ', (editor) => virarBloco(editor, KEYS.blockquote)),
+    ],
     node: { component: BlockquoteElement },
-    shortcuts: { toggle: { keys: 'mod+shift+period' } },
+    shortcuts: {
+      toggle: {
+        keys: 'mod+shift+period',
+        handler: ({ editor }) =>
+          alternarBloco(editor as PlateEditor, KEYS.blockquote),
+      },
+    },
   }),
   HorizontalRulePlugin.configure({
     inputRules: [
-      HorizontalRuleRules.markdown({ variant: '-' }),
-      HorizontalRuleRules.markdown({ variant: '_' }),
+      regraDeInicio(/^(--|—)$/, '-', inserirDivisor),
+      regraDeInicio(/^___$/, ' ', inserirDivisor),
     ],
     node: {
       component: HrElement,

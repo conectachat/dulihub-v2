@@ -7,7 +7,7 @@ import type { PlateEditor } from 'platejs/react';
  */
 
 /** Item de lista nasce com recuo 1, que é o do marcador — o Plate desconta. */
-const recuoDe = (bloco: TElement) => {
+export const recuoDe = (bloco: TElement) => {
   const recuo = Number(bloco[KEYS.indent] ?? 0);
   return bloco[KEYS.listType] && recuo ? recuo - 1 : recuo;
 };
