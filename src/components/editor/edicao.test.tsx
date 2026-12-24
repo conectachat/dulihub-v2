@@ -12,13 +12,15 @@ import { ObservacoesKit } from "@/components/editor/plugins/observacoes-kit";
 import {
   ampliarSelecao,
   fimDoToggleFechado,
-  moverParaDepoisDe,
   mudarRecuoDaSelecao,
+  soltarBlocos,
 } from "@/components/editor/regras-do-toggle";
 import {
+  alternarBloco,
   insertBlock,
   podeTransformar,
   setBlockType,
+  virarBloco,
 } from "@/components/editor/transforms";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
@@ -363,7 +365,7 @@ describe("nada some (T4)", () => {
       const editor = await abrir(...ordem.map((id) => pecas[id]), b("fim"));
       const toggle = editor.children.find((n) => n.id === "A") as TElement;
       const fim = fimDoToggleFechado(editor, toggle)!;
-      await fazer(() => moverParaDepoisDe(editor, ["x", "y"], editor.children[fim].id as string));
+      await fazer(() => soltarBlocos(editor, ["x", "y"], fim + 1));
       expect(mapa(editor)).toEqual(["0 toggle A", "1 p um", "0 p x", "0 p y", "0 p fim"]);
       expect(aberto(editor, "A")).toBe(false);
     }
@@ -614,6 +616,184 @@ describe("ajustes menores", () => {
     cursor(editor, 1);
     await escrever(editor, "---");
     expect(mapa(editor)).toEqual(["0 p a", "0 hr", "0 p"]);
+    expect(linhaDe(editor)).toBe(2);
+  });
+});
+
+/** A área de transferência com o que estava selecionado em outra página. */
+async function copiado(...valor: Bloco[]) {
+  const origem = await abrir(...valor);
+  const dados = new Map<string, string>();
+  const clipboardData = {
+    getData: (t: string) => dados.get(t) ?? "",
+    setData: (t: string, v: string) => dados.set(t, v),
+    files: [],
+    types: [] as string[],
+  };
+  await selecionar(origem, ...valor.map((v) => v.id as string));
+  await fazer(() => {
+    const evento = new Event("copy", { bubbles: true, cancelable: true });
+    Object.assign(evento, { clipboardData });
+    document.querySelector(".slate-shadow-input")!.dispatchEvent(evento);
+  });
+  cleanup();
+  return clipboardData as unknown as DataTransfer;
+}
+
+describe("diminuir o recuo de quem já está na margem", () => {
+  const valor = () => [b("A", "toggle"), dentro("um"), dentro("dois", 2), b("fora")];
+  const igual = ["0 toggle A", "1 p um", "2 p dois", "0 p fora"];
+
+  it("Shift+Tab no título não tira o conteúdo de dentro, aberto ou fechado", async () => {
+    for (const abre of [false, true]) {
+      const editor = await abrir(...valor());
+      if (abre) await alternar(editor, "A");
+      cursor(editor, 0);
+      await fazer(() => editor.tf.tab({ reverse: true }));
+      await fazer(() => editor.tf.tab({ reverse: true }));
+      expect(mapa(editor)).toEqual(igual);
+    }
+  });
+
+  it("pelo menu, e com a seleção pegando título e linhas", async () => {
+    const editor = await abrir(...valor());
+    await selecionar(editor, "A");
+    await fazer(() => mudarRecuoDaSelecao(editor, -1));
+    expect(mapa(editor)).toEqual(igual);
+
+    await fazer(() =>
+      editor.tf.select({ anchor: editor.api.start([0])!, focus: editor.api.end([1])! }),
+    );
+    await fazer(() => editor.tf.tab({ reverse: true }));
+    expect(mapa(editor)).toEqual(igual);
+  });
+
+  it("na seleção mista, quem pode recuar recua", async () => {
+    const editor = await abrir(...valor().slice(0, 2), b("B", "toggle", { indent: 1 }), dentro("deB", 2), b("C", "toggle"), dentro("deC"));
+    await selecionar(editor, "B", "C");
+    await fazer(() => mudarRecuoDaSelecao(editor, -1));
+    expect(mapa(editor)).toEqual(["0 toggle A", "1 p um", "0 toggle B", "1 p deB", "0 toggle C", "1 p deC"]);
+  });
+});
+
+describe("transformar citação com imagem ou tabela", () => {
+  const imagem = { id: "img", type: "img", url: "/x.png", children: [{ text: "" }] } as Bloco;
+  const citacao = (...children: Bloco[]) => ({ id: "Q", type: "blockquote", children }) as Bloco;
+
+  it("a imagem continua imagem, em qualquer tipo", async () => {
+    for (const tipo of [KEYS.h1, KEYS.p, KEYS.codeBlock, KEYS.ul]) {
+      const editor = await abrir(citacao(b("a"), imagem, b("c")), b("fim"));
+      await fazer(() => setBlockType(editor, tipo, { at: [0] }));
+      expect(editor.children.map((n) => n.url ?? NodeApi.string(n))).toEqual(["a", "/x.png", "c", "fim"]);
+      expect(editor.children[1].type).toBe("img");
+    }
+  });
+
+  it("o atalho que desfaz a citação também a mantém", async () => {
+    const editor = await abrir(citacao(b("a"), imagem), b("fim"));
+    editor.tf.select([0, 0], { edge: "end" });
+    await fazer(() => alternarBloco(editor, KEYS.blockquote));
+    expect(editor.children.map((n) => n.type)).toEqual(["p", "img", "p"]);
+  });
+
+  it("a tabela continua tabela", async () => {
+    const tabela = { id: "T", type: "table", children: [{ type: "tr", children: [{ type: "td", children: [b("cel")] }] }] } as Bloco;
+    const editor = await abrir(citacao(b("a"), tabela), b("fim"));
+    await fazer(() => setBlockType(editor, KEYS.h1, { at: [0] }));
+    expect(editor.children.map((n) => n.type)).toEqual(["h1", "table", "p"]);
+  });
+
+  it("vários parágrafos da mesma citação selecionados: uma vez só, sem erro", async () => {
+    for (const quantos of [2, 3]) {
+      const linhas = ["a", "b", "c"].slice(0, quantos);
+      const editor = await abrir(citacao(...linhas.map((l) => b(l))));
+      await fazer(() => setBlockType(editor, KEYS.h1, { at: linhas.map((_, i) => [0, i]) }));
+      expect(mapa(editor)).toEqual(linhas.map((l) => `0 h1 ${l}`));
+      expect(editor.children.every((n) => (n.children as object[]).every((f) => !("type" in f)))).toBe(true);
+    }
+  });
+});
+
+describe("o cursor fica onde estava ao virar citação ou código", () => {
+  it("no começo e no meio do texto", async () => {
+    for (const tipo of [KEYS.blockquote, KEYS.codeBlock]) {
+      for (const offset of [0, 3]) {
+        const editor = await abrir(b("x", "p", {}, "texto"), b("fim"));
+        editor.tf.select({ path: [0, 0], offset });
+        await fazer(() => virarBloco(editor, tipo));
+        await escrever(editor, "X");
+        expect(NodeApi.string(editor.children[0])).toBe(offset ? "texXto" : "Xtexto");
+      }
+    }
+  });
+
+  it("com vários blocos, a seleção continua a mesma", async () => {
+    for (const tipo of [KEYS.blockquote, KEYS.codeBlock]) {
+      const editor = await abrir(b("um"), b("dois"), b("fim"));
+      editor.tf.select({ anchor: { path: [0, 0], offset: 1 }, focus: { path: [1, 0], offset: 2 } });
+      await fazer(() => setBlockType(editor, tipo));
+      expect(editor.selection).toEqual({
+        anchor: { path: [0, 0, 0], offset: 1 },
+        focus: { path: [0, 1, 0], offset: 2 },
+      });
+    }
+  });
+});
+
+describe("o que entra no meio de um toggle não toma as linhas de baixo (T2)", () => {
+  const A = () => [b("A", "toggle"), dentro("um"), dentro("dois")];
+
+  it("soltar um toggle, ou um parágrafo, entre duas linhas", async () => {
+    const editor = await abrir(...A(), b("B", "toggle"), dentro("deB"), b("x"));
+    await alternar(editor, "A");
+    await fazer(() => soltarBlocos(editor, ["B", "deB"], 2));
+    expect(mapa(editor)).toEqual(["0 toggle A", "1 p um", "1 toggle B", "2 p deB", "1 p dois", "0 p x"]);
+    expect(aberto(editor, "B")).toBe(false);
+
+    await fazer(() => soltarBlocos(editor, ["x"], 1));
+    expect(mapa(editor).slice(0, 3)).toEqual(["0 toggle A", "1 p x", "1 p um"]);
+  });
+
+  it("soltar depois do conteúdo, ou entre blocos comuns, não muda recuo", async () => {
+    const editor = await abrir(...A(), b("y"), b("x"));
+    await fazer(() => soltarBlocos(editor, ["x"], 3));
+    expect(mapa(editor)).toEqual(["0 toggle A", "1 p um", "1 p dois", "0 p x", "0 p y"]);
+
+    const lista = await abrir(dentro("a", 1, { listStyleType: "disc" }), dentro("b", 2, { listStyleType: "disc" }), b("x"));
+    await fazer(() => soltarBlocos(lista, ["x"], 1));
+    expect(lista.children[1].indent).toBeUndefined();
+  });
+
+  it("colar um toggle numa linha vazia de dentro", async () => {
+    const dados = await copiado(b("T", "toggle"), dentro("t1"));
+    const editor = await abrir(b("A", "toggle"), b("v", "p", { indent: 1 }, ""), dentro("dois"));
+    await alternar(editor, "A");
+    cursor(editor, 1);
+    await fazer(() => editor.tf.insertData(dados));
+    expect(mapa(editor)).toEqual(["0 toggle A", "1 toggle T", "2 p t1", "1 p dois"]);
+  });
+
+  it("colar dois parágrafos no título fechado: o conteúdo fica, e o colado aparece", async () => {
+    const dados = await copiado(b("x"), b("y"));
+    const editor = await abrir(...A());
+    cursor(editor, 0);
+    await fazer(() => editor.tf.insertData(dados));
+    expect(mapa(editor)).toEqual(["0 toggle Ax", "1 p y", "1 p um", "1 p dois"]);
+    expect(aberto(editor, "A")).toBe(true);
+  });
+
+  it("Ctrl+Enter no título vai para depois do conteúdo; numa linha de dentro, fica dentro", async () => {
+    const editor = await abrir(...A(), b("fora"));
+    cursor(editor, 0);
+    await fazer(() => editor.tf.insertExitBreak());
+    expect(mapa(editor)).toEqual(["0 toggle A", "1 p um", "1 p dois", "0 p", "0 p fora"]);
+    expect(linhaDe(editor)).toBe(3);
+    expect(aberto(editor, "A")).toBe(false);
+
+    await alternar(editor, "A");
+    cursor(editor, 1);
+    await fazer(() => editor.tf.insertExitBreak());
+    expect(mapa(editor).slice(0, 4)).toEqual(["0 toggle A", "1 p um", "1 p", "1 p dois"]);
     expect(linhaDe(editor)).toBe(2);
   });
 });

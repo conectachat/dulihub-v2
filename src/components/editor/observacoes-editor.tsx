@@ -74,6 +74,9 @@ export default function ObservacoesEditor({
 }) {
   const [estado, setEstado] = React.useState<Estado>('carregando');
 
+  // Falhou por outra coisa que não a rede: ninguém está tentando de novo.
+  const [quebrou, setQuebrou] = React.useState(false);
+
   const editor = usePlateEditor(
     {
       plugins: [
@@ -137,6 +140,7 @@ export default function ObservacoesEditor({
       // Falha ao abrir não pode passar calada: a página pareceria vazia, com
       // o texto no banco.
       console.error('Observações: não abriu a página', e);
+      if (vivo) setQuebrou(true);
       mudou('falhou-ao-abrir');
     });
 
@@ -175,7 +179,9 @@ export default function ObservacoesEditor({
               />
             ) : (
               <p className="px-6 pt-6 text-sm text-muted-foreground sm:px-14">
-                {estado === 'falhou-ao-abrir'
+                {quebrou
+                  ? 'Não foi possível abrir esta página. O texto continua guardado: recarregue e, se repetir, avise o suporte.'
+                  : estado === 'falhou-ao-abrir'
                   ? 'Não foi possível abrir. Tentando de novo...'
                   : 'Abrindo a página...'}
               </p>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useEffect } from "react";
 
 import { ESTADO_INICIAL } from "@/lib/action-state";
 import { FieldError } from "@/components/field-error";
@@ -8,9 +8,13 @@ import { SubmitButton } from "@/components/submit-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { signIn } from "@/features/auth/actions";
+import { esquecerUsuarioLocal } from "@/lib/local/usuario";
 
 export function LoginForm({ next }: { next?: string }) {
   const [state, formAction] = useActionState(signIn, ESTADO_INICIAL);
+
+  // Quem entrar aqui pode não ser quem estava antes nesta mesma aba.
+  useEffect(() => esquecerUsuarioLocal(), []);
 
   return (
     <form action={formAction} className="space-y-4">

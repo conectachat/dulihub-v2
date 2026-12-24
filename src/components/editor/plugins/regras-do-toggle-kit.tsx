@@ -11,7 +11,9 @@ import {
   ampliarSelecao,
   apagarAntes,
   apagarDepois,
+  colarNoLugar,
   garantirParagrafo,
+  linhaAbaixo,
   quebrarLinha,
   recuarPeloTeclado,
   vigiarVisiveis,
@@ -51,7 +53,7 @@ export const RegrasDoToggleKit = [
           if (e instanceof KeyboardEvent && !age(e)) return;
           flushSync(() => ampliarSelecao(editor as PlateEditor));
         };
-        const eventos = ['keydown', 'cut', 'copy'] as const;
+        const eventos = ['keydown', 'cut', 'copy', 'paste'] as const;
         for (const nome of eventos) document.addEventListener(nome, ampliar, true);
         return () => {
           for (const nome of eventos) document.removeEventListener(nome, ampliar, true);
@@ -61,7 +63,7 @@ export const RegrasDoToggleKit = [
   }).overrideEditor(
     ({
       editor: base,
-      tf: { apply, deleteBackward, deleteForward, insertBreak, removeNodes, tab },
+      tf: { apply, deleteBackward, deleteForward, insertBreak, insertData, insertExitBreak, removeNodes, tab },
     }) => {
       const editor = base as PlateEditor;
       let vigiando = false;
@@ -96,6 +98,13 @@ export const RegrasDoToggleKit = [
           },
           insertBreak() {
             if (!quebrarLinha(editor)) insertBreak();
+          },
+          insertExitBreak(options) {
+            if (!options?.reverse && linhaAbaixo(editor)) return true;
+            return insertExitBreak(options);
+          },
+          insertData(data) {
+            colarNoLugar(editor, () => insertData(data));
           },
           // Só a remoção daqui: a de outra pessoa não passa por este caminho, e
           // dois aparelhos criando o parágrafo dariam dois.

@@ -73,7 +73,7 @@ export function filaDoUsuario(userId: string) {
  * carimbo "Sincronizado" fala da leitura — um erro da fila aparece na
  * bandeja, com o item e o motivo, não numa data em vermelho.
  */
-async function drenarFila(armazem: ArmazemDaFila, banco: BancoDaFila) {
+async function drenarFila(armazem: ArmazemDaFila, banco: BancoDaFila, userId: string) {
   try {
     if (navigator.onLine) await drenar(transporteDaFila(), armazem);
   } catch {
@@ -82,7 +82,7 @@ async function drenarFila(armazem: ArmazemDaFila, banco: BancoDaFila) {
 
   // À parte da fila: a recusa de um item não pode segurar o texto digitado.
   try {
-    if (navigator.onLine) await subirObservacoes(banco);
+    if (navigator.onLine) await subirObservacoes(banco, userId);
   } catch {
     // Continua no aparelho.
   }
@@ -159,7 +159,7 @@ async function umaRodada(userId: string) {
   try {
     const bancoDaFila = filaDoUsuario(userId);
     const naFila = armazemDaFila(bancoDaFila);
-    await drenarFila(naFila, bancoDaFila);
+    await drenarFila(naFila, bancoDaFila, userId);
 
     // Anotadas **antes** de ler: o que outra aba marcar como enviado durante a
     // leitura pode não ter vindo nela, e fica para a rodada seguinte.

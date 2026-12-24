@@ -40,6 +40,8 @@ export function recusaDefinitiva(erro: unknown): boolean {
 
 export async function subirObservacoes(
   banco: BancoDaFila,
+  /** De quem é este aparelho: o texto só sobe em nome de quem o escreveu. */
+  userId: string,
   supabase: ReturnType<typeof createClient> = createClient(),
 ): Promise<void> {
   const porPagina = new Map<string, PedacoGuardado[]>();
@@ -51,9 +53,12 @@ export async function subirObservacoes(
   // Uma página de cada vez: o erro de uma não impede as outras.
   for (const [paginaId, pedacos] of porPagina) {
     try {
-      const motivo = await subirPagina(supabase, paginaId, pedacos);
+      const motivo = await subirPagina(supabase, userId, paginaId, pedacos);
       const ids = pedacos.map((p) => p.id!);
       if (motivo) {
+        // Se a conta mudou no meio da rodada, quem foi recusado foi a outra.
+        const { data } = await supabase.auth.getSession();
+        if (data.session?.user.id !== userId) return;
         await banco.observacoes.where("id").anyOf(ids).modify({ recusada: motivo });
       } else {
         await banco.observacoes.bulkDelete(ids);
@@ -67,6 +72,7 @@ export async function subirObservacoes(
 /** Nulo se subiu; o motivo, se o banco nunca vai aceitar. Lança no resto. */
 async function subirPagina(
   supabase: ReturnType<typeof createClient>,
+  userId: string,
   paginaId: string,
   pedacos: PedacoGuardado[],
 ): Promise<string | null> {
@@ -89,6 +95,7 @@ async function subirPagina(
       page_id: paginaId,
       organization_id: organizacao,
       update: paraBytea(p.update),
+      created_by: userId,
     })),
   );
   if (!error) return null;

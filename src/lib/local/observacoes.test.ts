@@ -19,7 +19,12 @@ let paginas: { id: string; organization_id: string }[];
 let gravadas: Record<string, unknown>[];
 let erroPorPagina: Record<string, Erro>;
 
+let sessao: string | null;
+
 const supabase = {
+  auth: {
+    getSession: async () => ({ data: { session: sessao ? { user: { id: sessao } } : null } }),
+  },
   from: (tabela: string) =>
     tabela === "project_pages"
       ? {
@@ -41,7 +46,7 @@ const supabase = {
           },
         },
 };
-const subir = () => subirObservacoes(banco, supabase as never);
+const subir = () => subirObservacoes(banco, "ana", supabase as never);
 const pedaco = (page_id: string, organization_id?: string) => ({
   page_id,
   organization_id,
@@ -53,6 +58,7 @@ beforeEach(() => {
   banco = new BancoDaFila(`u${Math.random()}`);
   paginas = [{ id: "a", organization_id: "org-a" }];
   gravadas = [];
+  sessao = "ana";
   erroPorPagina = {};
 });
 afterEach(() => banco.close());
@@ -62,8 +68,8 @@ describe("subirObservacoes", () => {
     await banco.observacoes.bulkAdd([pedaco("a", "org-a"), pedaco("a", "org-a")]);
     await subir();
     expect(gravadas).toEqual([
-      { page_id: "a", organization_id: "org-a", update: "\\x0102" },
-      { page_id: "a", organization_id: "org-a", update: "\\x0102" },
+      { page_id: "a", organization_id: "org-a", update: "\\x0102", created_by: "ana" },
+      { page_id: "a", organization_id: "org-a", update: "\\x0102", created_by: "ana" },
     ]);
     expect(await banco.observacoes.count()).toBe(0);
   });
@@ -99,6 +105,17 @@ describe("subirObservacoes", () => {
     erroPorPagina = {};
     await subir();
     expect(gravadas).toHaveLength(1);
+  });
+
+  it("recusa com a conta já trocada não vira \"sem acesso\"", async () => {
+    erroPorPagina.a = { code: "42501", message: "rls" };
+    await banco.observacoes.add(pedaco("a", "org-a"));
+    sessao = "bia";
+    await subir();
+    expect((await banco.observacoes.toArray())[0].recusada).toBeUndefined();
+    sessao = "ana";
+    await subir();
+    expect((await banco.observacoes.toArray())[0].recusada).toBeTruthy();
   });
 
   it("pula a página aberta nesta aba, e a sobe depois de solta", async () => {

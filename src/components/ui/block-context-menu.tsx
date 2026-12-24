@@ -40,14 +40,11 @@ export function BlockContextMenu({ children }: { children: React.ReactNode }) {
 
   const handleTurnInto = React.useCallback(
     (type: string) => {
-      editor
+      const paths = editor
         .getApi(BlockSelectionPlugin)
         .blockSelection.getNodes({ sort: true })
-        // De trás para frente: desembrulhar um código desloca os de baixo.
-        .reverse()
-        .forEach(([, path]) => {
-          setBlockType(editor, type, { at: path });
-        });
+        .map(([, path]) => path);
+      if (paths.length > 0) setBlockType(editor, type, { at: paths });
     },
     [editor]
   );

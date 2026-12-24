@@ -121,6 +121,8 @@ export class ProvedorSupabase implements UnifiedProvider {
             organization_id: organizationId,
             page_id: paginaId,
             update: paraBytea(update),
+            // O banco recusa se a sessão mudou depois da conferência.
+            created_by: this.dono,
           })
           .select("id")
           .single();
@@ -138,7 +140,7 @@ export class ProvedorSupabase implements UnifiedProvider {
       // O que for digitado fica no aparelho até o banco confirmar. Sem isto,
       // fechar a aba com a gravação recusada perdia o texto — e a tela
       // dizia só "tentando de novo".
-      deposito: depositoLocal(paginaId, organizationId),
+      deposito: depositoLocal(paginaId, organizationId, () => this.dono),
       desistir: (erro) => erro instanceof OutraPessoa || recusaDefinitiva(erro),
       aoMudarEstado: (estado) => {
         opcoes.aoMudarEstado?.(estado);

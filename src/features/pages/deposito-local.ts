@@ -3,7 +3,6 @@
 import type { Deposito } from "./sincronia";
 
 import { filaDoUsuario } from "@/lib/local/sincronizador";
-import { usuarioLocal } from "@/lib/local/usuario";
 
 /**
  * O depósito das Observações, no IndexedDB deste aparelho.
@@ -17,22 +16,24 @@ import { usuarioLocal } from "@/lib/local/usuario";
  * Falhar aqui não pode travar a edição: sem aparelho onde guardar, a
  * sincronia volta a ser o que era, e o texto continua indo ao banco.
  */
-export function depositoLocal(paginaId: string, organizationId: string): Deposito {
-  // De quem é este texto. Se outra conta entrar com a página ainda aberta,
-  // ele não pode ir parar no aparelho dela, nem subir em nome dela.
-  let dono: string | null = null;
-
+export function depositoLocal(
+  paginaId: string,
+  organizationId: string,
+  /**
+   * Quem abriu a página, pela sessão. Se outra conta entrar com ela ainda
+   * aberta, o texto continua sendo guardado com quem o escreveu.
+   */
+  quemAbriu: () => string | null,
+): Deposito {
   // Nem todo lugar tem onde guardar: aba anônima do Safari, armazenamento
   // bloqueado, ambiente de teste sem IndexedDB. Sem depósito a sincronia
   // volta a ser o que era — o texto continua indo ao banco —, e é por isso
   // que a falta dele nunca vira exceção para quem está digitando.
   const banco = async () => {
     try {
-      const { userId } = await usuarioLocal();
-      if (!userId) return null;
-      dono ??= userId;
-      if (userId !== dono) return null;
-      const fila = filaDoUsuario(userId);
+      const dono = quemAbriu();
+      if (!dono) return null;
+      const fila = filaDoUsuario(dono);
       await fila.open();
       return fila;
     } catch {

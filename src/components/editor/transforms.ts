@@ -13,6 +13,7 @@ import { TablePlugin } from '@platejs/table/react';
 import {
   type NodeEntry,
   type Path,
+  type Point,
   type TElement,
   type TNode,
   KEYS,
@@ -246,37 +247,124 @@ const desembrulhar = (editor: PlateEditor, [bloco, path]: NodeEntry<TElement>): 
   return total;
 };
 
-/** Vários blocos seguidos dentro de um só: citação, código ou colunas. */
+/** Um ponto do texto dentro de um grupo de blocos seguidos. */
+type Lugar = {
+  /** Qual bloco do grupo, e o caminho dali para dentro. */
+  bloco: number;
+  resto: Path;
+  offset: number;
+  /** O texto do bloco até o ponto: código não guarda o caminho de dentro. */
+  antes: string;
+};
+
+/**
+ * Vários blocos seguidos dentro de um só: citação, código ou colunas. Devolve
+ * onde foi parar cada ponto do texto.
+ */
 const embrulhar = (
   editor: PlateEditor,
   type: string,
   path: Path,
   quantos: number
-) => {
+): ((lugar: Lugar) => Point) => {
+  const pai = PathApi.parent(path);
+  const primeiro = path.at(-1)!;
   const blocos = Array.from(
     { length: quantos },
-    (_, i) =>
-      NodeApi.get<TElement>(editor, PathApi.parent(path).concat(path.at(-1)! + i))!
+    (_, i) => NodeApi.get<TElement>(editor, pai.concat(primeiro + i))!
   );
   const recuo = Math.min(...blocos.map(recuoDe));
+  const trocar = (novos: TElement[]) => {
+    blocos.forEach(() => editor.tf.removeNodes({ at: path }));
+    editor.tf.insertNodes(novos, { at: path });
+  };
+
+  if (type === KEYS.codeBlock) {
+    // Imagem e tabela não viram linha de código: ficam entre um e outro.
+    const novos: ({ linhas: string[] } | TElement)[] = [];
+    const lugares = blocos.map((bloco) => {
+      if (!podeTransformar(bloco)) {
+        novos.push(bloco);
+        return { novo: novos.length - 1, linha: null };
+      }
+      const ultimo = novos.at(-1);
+      const linhas =
+        ultimo && 'linhas' in ultimo ? (ultimo.linhas as string[]) : [];
+      if (linhas.length === 0) novos.push({ linhas });
+      const linha = linhas.length;
+      linhas.push(...NodeApi.string(bloco as TNode).split('\n'));
+      return { novo: novos.length - 1, linha };
+    });
+    trocar(
+      novos.map((novo) =>
+        'linhas' in novo
+          ? { ...codigo(novo.linhas as string[]), ...comRecuo(recuo) }
+          : (novo as TElement)
+      )
+    );
+    return ({ bloco, resto, offset, antes }) => {
+      const { novo, linha } = lugares[bloco];
+      const onde = pai.concat(primeiro + novo);
+      if (linha === null) return { path: [...onde, ...resto], offset };
+      const linhas = antes.split('\n');
+      return {
+        path: [...onde, linha + linhas.length - 1, 0],
+        offset: linhas.at(-1)!.length,
+      };
+    };
+  }
+
   // O recuo passa para o bloco de fora: é ele que está dentro do toggle.
   const dentro = blocos.map((bloco) => {
     const { [KEYS.indent]: antigo, ...resto } = bloco;
     return { ...resto, ...comRecuo(Number(antigo ?? 0) - recuo) } as TElement;
   });
-  const novo =
-    type === KEYS.codeBlock
-      ? codigo(blocos.flatMap((bloco) => NodeApi.string(bloco as TNode).split('\n')))
-      : type === KEYS.blockquote
-        ? { type, children: dentro }
-        : colunas(editor, COLUNAS[type], dentro);
+  const citacao = type === KEYS.blockquote;
+  const novo = citacao ? { type, children: dentro } : colunas(editor, COLUNAS[type], dentro);
+  trocar([{ ...novo, ...comRecuo(recuo) }]);
+  return ({ bloco, resto, offset }) => ({
+    path: [...path, ...(citacao ? [] : [0]), bloco, ...resto],
+    offset,
+  });
+};
 
-  blocos.forEach(() => editor.tf.removeNodes({ at: path }));
-  editor.tf.insertNodes({ ...novo, ...comRecuo(recuo) }, { at: path });
+/** Embrulha sem tirar o cursor do lugar: ele acompanha o texto. */
+const embrulharComCursor = (
+  editor: PlateEditor,
+  type: string,
+  path: Path,
+  quantos: number
+) => {
+  const pai = PathApi.parent(path);
+  const nivel = pai.length;
+  const fotografar = (ponto: Point) => {
+    const bloco = ponto.path[nivel] - path.at(-1)!;
+    const noGrupo =
+      PathApi.equals(ponto.path.slice(0, nivel), pai) && bloco >= 0 && bloco < quantos;
+    if (!noGrupo) return { ref: editor.api.pointRef(ponto) };
+    const inicio = editor.api.start(ponto.path.slice(0, nivel + 1))!;
+    return {
+      lugar: {
+        bloco,
+        resto: ponto.path.slice(nivel + 1),
+        offset: ponto.offset,
+        antes: editor.api.string({ anchor: inicio, focus: ponto }),
+      },
+    };
+  };
+  const { selection } = editor;
+  const pontas = selection && [selection.anchor, selection.focus].map(fotografar);
+  const paraOnde = embrulhar(editor, type, path, quantos);
+  if (!pontas) return;
+
+  const [anchor, focus] = pontas.map((p) => (p.lugar ? paraOnde(p.lugar) : p.ref!.unref()));
+  if (anchor && focus) editor.tf.select({ anchor, focus });
 };
 
 const mudarTipo = (editor: PlateEditor, type: string, at: Path) => {
   const bloco = NodeApi.get<TElement>(editor, at)!;
+  // Imagem ou tabela que estava dentro da citação continua o que é.
+  if (!podeTransformar(bloco)) return;
   const recuo = recuoDe(bloco);
 
   if (LISTAS.includes(type)) {
@@ -296,20 +384,22 @@ const mudarTipo = (editor: PlateEditor, type: string, at: Path) => {
 export const setBlockType = (
   editor: PlateEditor,
   type: string,
-  { at }: { at?: Path } = {}
+  /** Um bloco, ou vários de uma vez: juntos, os da mesma citação contam um. */
+  { at }: { at?: Path | Path[] } = {}
 ) => {
+  const pedidos = at && ((Array.isArray(at[0]) ? at : [at]) as Path[]);
   if (
     type in COLUNAS &&
-    editor.api.above({ at, match: { type: KEYS.columnGroup } })
+    editor.api.above({ at: pedidos?.[0], match: { type: KEYS.columnGroup } })
   ) {
-    toggleColumnGroup(editor, { at, columns: COLUNAS[type] });
+    toggleColumnGroup(editor, { at: pedidos?.[0], columns: COLUNAS[type] });
     return;
   }
 
   editor.tf.withoutNormalizing(() => {
-    const paths = at
-      ? [at]
-      : editor.api.blocks<TElement>({ mode: 'lowest' }).map(([, path]) => path);
+    const paths =
+      pedidos ??
+      editor.api.blocks<TElement>({ mode: 'lowest' }).map(([, path]) => path);
 
     const alvos: NodeEntry<TElement>[] = [];
     for (const path of paths) {
@@ -344,8 +434,7 @@ export const setBlockType = (
         .reduce((total, alvo) => total + desembrulhar(editor, alvo), 0);
 
       if (juntam) {
-        embrulhar(editor, type, primeiro, linhas);
-        if (!at) editor.tf.select(primeiro, { edge: 'end' });
+        embrulharComCursor(editor, type, primeiro, linhas);
         continue;
       }
       for (let i = 0; i < linhas; i++) {

@@ -330,6 +330,23 @@ describe("Sincronia", () => {
     expect(dep.guardados.size).toBe(0);
   });
 
+  it("pedaço ilegível no aparelho não impede a página de abrir", async () => {
+    const banco = novoBanco();
+    const canal = novoCanal();
+    const dep = deposito();
+    const antes = await abrir(banco, canal, { falhas: { gravar: 99 }, deposito: dep });
+    antes.doc.getText("t").insert(0, "legível");
+    await assentar();
+    antes.s.destruir();
+    dep.guardados.set("estragado", new Uint8Array([255, 255, 255]));
+
+    const depois = await abrir(banco, canal, { deposito: dep });
+    await assentar();
+    expect(depois.texto()).toBe("legível");
+    // Não se apaga o que não se conseguiu ler.
+    expect([...dep.guardados.keys()]).toEqual(["estragado"]);
+  });
+
   it("o lote em voo não some se a gravação falhar", async () => {
     // A fila era esvaziada ANTES do await da rede: morrer nessa janela
     // perdia o lote sem deixar rastro em lugar nenhum.

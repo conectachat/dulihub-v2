@@ -61,6 +61,15 @@ export interface Transporte {
 /** Origem das mudanças que vieram de fora — essas não se regravam nem se retransmitem. */
 const REMOTO = Symbol("remoto");
 
+function legivel(update: Uint8Array): boolean {
+  try {
+    Y.decodeUpdate(update);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export class Sincronia {
   readonly awareness: Awareness;
   pronto = false;
@@ -299,6 +308,9 @@ export class Sincronia {
 
   private recolocar(guardados: { chave: string; update: Uint8Array }[]) {
     if (guardados.length === 0 || this.destruida) return;
+    // Um pedaço ilegível no aparelho não pode impedir a página de abrir.
+    guardados = guardados.filter((g) => legivel(g.update));
+    if (guardados.length === 0) return;
     // Origem remota: aplicar no documento não pode reenfileirar o mesmo
     // update — quem cuida de subi-lo é a fila, logo abaixo.
     Y.applyUpdate(this.doc, Y.mergeUpdates(guardados.map((g) => g.update)), REMOTO);

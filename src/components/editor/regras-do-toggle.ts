@@ -50,8 +50,7 @@ export function blocosDoToggle(
 }
 
 /** Os toggles que contêm o bloco, do mais próximo ao mais de fora. */
-function togglesDe(editor: PlateEditor, indice: number): number[] {
-  const blocos = raizDe(editor);
+function donosEm(blocos: TElement[], indice: number): number[] {
   const donos: number[] = [];
   let menor = recuoDe(blocos[indice]);
   for (let i = indice - 1; i >= 0 && menor > 0; i--) {
@@ -60,6 +59,8 @@ function togglesDe(editor: PlateEditor, indice: number): number[] {
   }
   return donos;
 }
+
+const togglesDe = (editor: PlateEditor, indice: number) => donosEm(raizDe(editor), indice);
 
 const fechadosEmVoltaDe = (editor: PlateEditor, indice: number) =>
   togglesDe(editor, indice)
@@ -238,10 +239,20 @@ export function ampliarSelecao(editor: PlateEditor): void {
  * meio vai para logo abaixo dele: ficar no lugar levaria junto os de baixo.
  */
 function mudarRecuo(editor: PlateEditor, indices: number[], delta: 1 | -1) {
-  const grupo = comConteudoDosToggles(
-    editor,
-    indices.map((i) => [raizDe(editor)[i], [i]])
-  ).map(([, [i]]) => i);
+  const entradas = indices.map((i): NodeEntry<TElement> => [raizDe(editor)[i], [i]]);
+  // Toggle na margem não tem para onde voltar, e o conteúdo fica com ele.
+  const parados = new Set(
+    delta > 0
+      ? []
+      : entradas
+          .filter(([bloco]) => ehToggle(bloco) && recuoCru(bloco) === 0)
+          .flatMap((e) => [e, ...blocosDoToggle(editor, e)])
+          .map(([, [i]]) => i)
+  );
+  const grupo = comConteudoDosToggles(editor, entradas)
+    .map(([, [i]]) => i)
+    .filter((i) => !parados.has(i));
+  if (grupo.length === 0) return;
   const [primeiro] = grupo;
   const ultimo = grupo[grupo.length - 1];
 
@@ -318,19 +329,94 @@ export function fimDoToggleFechado(editor: PlateEditor, alvo: TElement): number 
   return fim > path[0] ? fim : null;
 }
 
-/** Move os blocos, na ordem deles, para logo depois do bloco dado. */
-export function moverParaDepoisDe(editor: PlateEditor, ids: string[], alvo: string) {
-  const onde = (id: string) => raizDe(editor).findIndex((b) => b.id === id);
-  editor.tf.withoutNormalizing(() => {
-    let anterior = alvo;
-    for (const id of ids) {
-      const de = onde(id);
-      const depois = onde(anterior);
-      if (de < 0 || depois < 0 || id === alvo) continue;
-      editor.tf.moveNodes({ at: [de], to: [de < depois ? depois : depois + 1] });
-      anterior = id;
+/**
+ * Blocos que acabaram de entrar: recuam o quanto for preciso para que a linha
+ * de baixo continue no toggle em que estava — nem saia dele, nem passe a ser de
+ * um toggle que entrou agora. O que entra num toggle fechado o abre: ninguém
+ * solta nem cola um texto para vê-lo sumir.
+ */
+function acolher(editor: PlateEditor, inicio: number, quantos: number, minimo = 0) {
+  const blocos = raizDe(editor);
+  const grupo = blocos.slice(inicio, inicio + quantos);
+  const abaixo = blocos[inicio + quantos];
+  if (grupo.length === 0) return;
+
+  let menor = minimo;
+  let falta = 0;
+  if (abaixo) {
+    const semGrupo = blocos.filter((_, i) => i < inicio || i >= inicio + quantos);
+    const [dono] = donosEm(semGrupo, inicio);
+    if (dono !== undefined) menor = Math.max(menor, recuoCru(semGrupo[dono]) + 1);
+    for (const i of donosEm(blocos, inicio + quantos)) {
+      if (i >= inicio) falta = Math.max(falta, recuoDe(abaixo) - recuoCru(blocos[i]));
     }
+  }
+  falta = Math.max(falta, menor - Math.min(...grupo.map(recuoDe)));
+
+  if (falta > 0) {
+    editor.tf.withoutNormalizing(() =>
+      grupo.forEach((bloco, i) =>
+        mudarRecuoPara(editor, inicio + i, recuoCru(bloco) + falta)
+      )
+    );
+  }
+  const fechados = fechadosEmVoltaDe(editor, inicio);
+  if (fechados.length > 0) abrirToggles(editor, fechados);
+}
+
+/** Move os blocos, na ordem deles, para antes do que hoje está em `indice`. */
+export function soltarBlocos(editor: PlateEditor, ids: string[], indice: number) {
+  const alvo = raizDe(editor)
+    .slice(indice)
+    .find((b) => !ids.includes(b.id as string));
+  const naRaiz = (id: unknown) => raizDe(editor).findIndex((b) => b.id === id);
+
+  editor.tf.withoutNormalizing(() => {
+    let movidos = 0;
+    for (const id of ids) {
+      const de = editor.api.node({ id, at: [] })?.[1];
+      if (!de) continue;
+      const destino = alvo ? naRaiz(alvo.id) : raizDe(editor).length;
+      const saiDeCima = de.length === 1 && de[0] < destino;
+      editor.tf.moveNodes({ at: de, to: [saiDeCima ? destino - 1 : destino] });
+      movidos++;
+    }
+    const fim = alvo ? naRaiz(alvo.id) : raizDe(editor).length;
+    acolher(editor, fim - movidos, movidos);
   });
+}
+
+/** Colar numa linha da raiz: o que entra respeita o toggle em que caiu. */
+export function colarNoLugar(editor: PlateEditor, colar: () => void) {
+  const selecao = editor.selection;
+  const pontas = selecao && [selecao.anchor.path, selecao.focus.path];
+  if (!pontas || pontas.some((p) => p.length !== 2)) return colar();
+
+  const [de, ate] = pontas.map((p) => p[0]).sort((a, b) => a - b);
+  const linha = raizDe(editor)[de];
+  const recuo = recuoDe(linha);
+  const abaixo = raizDe(editor).length - 1 - ate;
+  colar();
+
+  // A linha em que se colou, se continua ali, já está no lugar dela.
+  const inicio = raizDe(editor)[de]?.id === linha.id ? de + 1 : de;
+  acolher(editor, inicio, raizDe(editor).length - abaixo - inicio, recuo);
+}
+
+/** Ctrl+Enter: a linha nova fica no recuo desta, abaixo do que for dela. */
+export function linhaAbaixo(editor: PlateEditor): boolean {
+  const ponto = editor.selection?.anchor;
+  if (!ponto || !editor.api.isCollapsed()) return false;
+  const i = ponto.path[0];
+  const bloco = raizDe(editor)[i];
+  const fim = ehToggle(bloco) ? fimDoToggle(editor, i) : i;
+  if (fim === i && togglesDe(editor, i).length === 0) return false;
+
+  editor.tf.insertNodes(
+    editor.api.create.block({ type: KEYS.p, [KEYS.indent]: recuoDe(bloco) || undefined }),
+    { at: [fim + 1], select: true }
+  );
+  return true;
 }
 
 export const estaVisivel = (editor: PlateEditor, bloco: TElement) =>

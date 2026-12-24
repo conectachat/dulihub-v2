@@ -28,9 +28,9 @@ import { useSelected } from 'platejs/react';
 
 import {
   comConteudoDosToggles,
-  moverParaDepoisDe,
   estaVisivel,
   fimDoToggleFechado,
+  soltarBlocos,
 } from '@/components/editor/regras-do-toggle';
 import { Button } from '@/components/ui/button';
 import {
@@ -103,21 +103,28 @@ function Draggable(props: PlateElementProps) {
         }
         resetPreview();
 
-        // Embaixo de um toggle fechado é depois do que ele esconde; entre o
-        // título e o conteúdo, o conteúdo mudaria de dono.
-        const fim = fimDoToggleFechado(editor, element);
-        if (fim === null || !id) return;
+        const { editorId } = dragItem as ElementDragItemNode;
+        if (path.length !== 1 || !id || editorId !== editor.id) return;
+        const ids = [id].flat();
+        if (ids.includes(element.id as string)) return true;
         const destino = getDropPath(editor, {
           dragItem: dragItem as ElementDragItemNode,
           element,
           monitor,
           nodeRef,
         });
-        if (destino?.direction !== 'bottom') return;
-        const ids = [id].flat();
-        if (ids.includes(element.id as string)) return true;
+        const onde = editor.api.findPath(element)?.[0];
+        if (!destino || onde === undefined) return;
 
-        moverParaDepoisDe(editor, ids, editor.children[fim].id as string);
+        // Embaixo de um toggle fechado é depois do que ele esconde; entre o
+        // título e o conteúdo, o conteúdo mudaria de dono.
+        soltarBlocos(
+          editor,
+          ids,
+          destino.direction === 'bottom'
+            ? (fimDoToggleFechado(editor, element) ?? onde) + 1
+            : onde
+        );
         return true;
       },
     });
