@@ -6,8 +6,18 @@ import type { PlateElementProps } from 'platejs/react';
 
 import { useToggleButton, useToggleButtonState } from '@platejs/toggle/react';
 import { ChevronRight } from 'lucide-react';
-import { PlateElement } from 'platejs/react';
+import { type TElement, PathApi } from 'platejs';
+import {
+  PlateElement,
+  useEditorRef,
+  useEditorSelector,
+  useReadOnly,
+} from 'platejs/react';
 
+import {
+  escreverDentroDoToggle,
+  toggleVazio,
+} from '@/components/editor/toggle-vazio';
 import { Button } from '@/components/ui/button';
 
 export function ToggleElement(props: PlateElementProps) {
@@ -33,6 +43,41 @@ export function ToggleElement(props: PlateElementProps) {
         />
       </Button>
       {props.children}
+      {open && <ConviteDoToggleVazio element={element} />}
     </PlateElement>
+  );
+}
+
+/**
+ * Como no Notion: aberto e sem nada dentro, o toggle oferece onde escrever. O
+ * parágrafo só nasce no clique — abrir para olhar não altera a página.
+ */
+function ConviteDoToggleVazio({ element }: { element: TElement }) {
+  const editor = useEditorRef();
+  const readOnly = useReadOnly();
+  const vazio = useEditorSelector(
+    (editor) => {
+      const path = editor.api.findPath(element);
+      if (!path) return false;
+      return toggleVazio(
+        element,
+        editor.api.node<TElement>(PathApi.next(path))?.[0]
+      );
+    },
+    [element]
+  );
+
+  if (!vazio || readOnly) return null;
+
+  return (
+    <button
+      type="button"
+      className="block w-full cursor-text select-none py-1 text-left text-muted-foreground/80 hover:text-muted-foreground"
+      contentEditable={false}
+      onClick={() => escreverDentroDoToggle(editor, element)}
+      onMouseDown={(e) => e.preventDefault()}
+    >
+      Toggle vazio. Clique para escrever dentro.
+    </button>
   );
 }
