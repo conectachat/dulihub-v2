@@ -17,10 +17,15 @@ import { Sincronia, type Deposito, type Pedaco, type Transporte } from "./sincro
  * fora de ordem, ou com o banco recusando uma gravação.
  */
 
-type Banco = { snapshot: Uint8Array | null; pedacos: Pedaco[]; proximo: number };
+type Banco = {
+  snapshot: Uint8Array | null;
+  versao: number;
+  pedacos: Pedaco[];
+  proximo: number;
+};
 
 function novoBanco(): Banco {
-  return { snapshot: null, pedacos: [], proximo: 1 };
+  return { snapshot: null, versao: 0, pedacos: [], proximo: 1 };
 }
 
 /** Canal que segura as mensagens até o teste entregar. */
@@ -41,6 +46,7 @@ function novoCanal() {
 }
 
 type Falhas = {
+  compactar?: boolean;
   gravar?: number;
   carregar?: number;
   /** Quanto cada gravação demora, em ms. */
@@ -61,10 +67,21 @@ function transporte(
         falhas.carregar -= 1;
         throw new Error("sem rede");
       }
-      return { snapshot: banco.snapshot, pedacos: [...banco.pedacos] };
+      return { snapshot: banco.snapshot, versao: banco.versao, pedacos: [...banco.pedacos] };
     },
     async buscarDepois(id: number) {
       return banco.pedacos.filter((p) => p.id > id);
+    },
+    async snapshotSeMudou(versao: number) {
+      return banco.versao === versao ? null : { snapshot: banco.snapshot, versao: banco.versao };
+    },
+    // O mesmo contrato de `compactar_pagina` (0082).
+    async compactar(snapshot: Uint8Array, ids: number[], versao: number) {
+      if (falhas.compactar) throw new Error("função inexistente");
+      if (banco.versao !== versao) return null;
+      banco.snapshot = snapshot;
+      banco.pedacos = banco.pedacos.filter((p) => !ids.includes(p.id));
+      return ++banco.versao;
     },
     async gravar(update: Uint8Array) {
       if (falhas.demora) await new Promise((r) => setTimeout(r, falhas.demora));
@@ -112,6 +129,7 @@ async function abrir(
   opcoes: {
     falhas?: Falhas;
     deposito?: Deposito;
+    limiteCompactacao?: number;
   } = {},
 ) {
   const doc = new Y.Doc();
@@ -120,6 +138,7 @@ async function abrir(
   const estados: string[] = [];
   const s = new Sincronia(doc, t, {
     esperaRetentativa: 0,
+    limiteCompactacao: opcoes.limiteCompactacao,
     esperaAbertura: () => 0,
     prazoDeposito: 30,
     desistir: (e) => (e as Error).message === "recusa definitiva",
@@ -506,5 +525,69 @@ describe("Sincronia", () => {
       expect(banco.pedacos).toHaveLength(1);
       expect(dep.guardados.size).toBe(0);
     });
+  });
+});
+
+describe("compactar (B1, B2)", () => {
+  async function comPedacos(n: number) {
+    const banco = novoBanco();
+    const canal = novoCanal();
+    const autor = await abrir(banco, canal);
+    for (let i = 0; i < n; i++) {
+      autor.doc.getText("t").insert(i, String(i % 10));
+      await autor.s.gravarPendentes();
+    }
+    expect(banco.pedacos).toHaveLength(n);
+    return { banco, canal, autor };
+  }
+
+  it("página com muitos pedaços vira snapshot ao abrir, com o texto igual", async () => {
+    const { banco, canal, autor } = await comPedacos(6);
+    await abrir(banco, canal, { limiteCompactacao: 5 });
+    await assentar();
+    expect(banco.pedacos).toHaveLength(0);
+    expect((await abrir(banco, canal)).texto()).toBe(autor.texto());
+  });
+
+  it("até o limite, não compacta", async () => {
+    const { banco, canal } = await comPedacos(5);
+    await abrir(banco, canal, { limiteCompactacao: 5 });
+    await assentar();
+    expect(banco.pedacos).toHaveLength(5);
+  });
+
+  it("pedaço que apareceu depois da leitura sobrevive, mesmo com id menor", async () => {
+    const { banco, canal } = await comPedacos(6);
+    const [atrasado] = banco.pedacos.splice(2, 1);
+    const original = banco.pedacos;
+    const quemAbre = abrir(banco, canal, { limiteCompactacao: 4 });
+    banco.pedacos = [...original, atrasado];
+    await quemAbre;
+    await assentar();
+    expect(banco.pedacos).toEqual([atrasado]);
+  });
+
+  it("quem ficou offline recebe o que foi compactado enquanto isso", async () => {
+    const { banco, canal, autor } = await comPedacos(1);
+    const longe = await abrir(banco, canal);
+    canal.pontas.splice(canal.pontas.indexOf(longe.s), 1);
+
+    autor.doc.getText("t").insert(0, "texto novo ");
+    await assentar();
+    await abrir(banco, canal, { limiteCompactacao: 1 });
+    await assentar();
+    expect(banco.pedacos).toHaveLength(0);
+
+    await longe.s.reconectar();
+    expect(longe.texto()).toBe(autor.texto());
+  });
+
+  it("compactação recusada não atrapalha quem abriu", async () => {
+    const { banco, canal, autor } = await comPedacos(6);
+    const quem = await abrir(banco, canal, { limiteCompactacao: 5, falhas: { compactar: true } });
+    await assentar();
+    expect(quem.texto()).toBe(autor.texto());
+    expect(quem.estados).not.toContain("erro");
+    expect(banco.pedacos).toHaveLength(6);
   });
 });

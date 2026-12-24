@@ -28,7 +28,7 @@ export type Mundo = {
 
 export function novoMundo(paginaId: string): Mundo {
   return {
-    pages: [{ id: paginaId, snapshot: null, content: null }],
+    pages: [{ id: paginaId, snapshot: null, snapshot_version: 0, content: null }],
     updates: [],
     proximoId: 1,
     canais: new Map(),
@@ -90,6 +90,7 @@ function consulta(
   const q = {
     select: () => q,
     eq: (col: string, v: unknown) => (filtros.push((l) => l[col] === v), q),
+    neq: (col: string, v: unknown) => (filtros.push((l) => l[col] !== v), q),
     gt: (col: string, v: number) => (filtros.push((l) => (l[col] as number) > v), q),
     order: (col: string) => ((ordem = col), q),
     limit: (n: number) => ((limite = Math.min(limite, n)), q),
@@ -105,6 +106,7 @@ function consulta(
         ? { data: r[0], error: null }
         : { data: null, error: { message: "não é uma linha só" } };
     },
+    maybeSingle: async () => ({ data: q.resolver()[0] ?? null, error: null }),
     then: (ok: (v: { data: Linha[] | null; error: { message: string } | null }) => unknown) =>
       (async () => {
         if (mundo?.atraso) await new Promise((r) => setTimeout(r, mundo.atraso));
@@ -142,14 +144,17 @@ export function clienteFalso(mundo: Mundo) {
           }),
       };
     },
-    async rpc(_nome: "compactar_pagina", p: { p_page: string; p_snapshot: string; p_ate: number; p_content: unknown }) {
+    /** O contrato de `compactar_pagina` (0082). */
+    async rpc(
+      _nome: "compactar_pagina",
+      p: { p_page: string; p_snapshot: string; p_ids: number[]; p_versao: number },
+    ) {
       const pagina = mundo.pages.find((x) => x.id === p.p_page)!;
+      if (pagina.snapshot_version !== p.p_versao) return { data: null, error: null };
       pagina.snapshot = p.p_snapshot;
-      pagina.content = p.p_content;
-      mundo.updates = mundo.updates.filter(
-        (u) => u.page_id !== p.p_page || (u.id as number) > p.p_ate,
-      );
-      return { error: null };
+      pagina.snapshot_version = p.p_versao + 1;
+      mundo.updates = mundo.updates.filter((u) => !p.p_ids.includes(u.id as number));
+      return { data: pagina.snapshot_version, error: null };
     },
     channel(topico: string) {
       const c = new CanalFalso(mundo, topico);

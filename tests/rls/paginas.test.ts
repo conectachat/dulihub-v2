@@ -148,53 +148,101 @@ describe("observações do processo", () => {
     expect(error?.code).toBe("42501");
   });
 
-  it("compactar grava o snapshot e apaga só os pedaços incluídos", async () => {
-    const { data: ultimo } = await parceiro
-      .from("project_page_updates")
-      .select("id")
-      .eq("page_id", paginaId)
-      .order("id", { ascending: false })
-      .limit(1)
-      .single();
-    // Um pedaço que chega depois do corte fica.
-    await parceiro
-      .from("project_page_updates")
-      .insert({ organization_id: orgParceiro, page_id: paginaId, update: "\\x0a0b" });
-
-    const { error } = await parceiro.rpc("compactar_pagina", {
-      p_page: paginaId,
-      p_snapshot: "\\x0f0f",
-      p_ate: ultimo!.id,
-      p_content: [{ type: "p", children: [{ text: "oi" }] }],
+  it("ninguém grava pedaço em nome de outra pessoa (B4)", async () => {
+    const { data: outra } = await duli.auth.getUser();
+    const { error } = await parceiro.from("project_page_updates").insert({
+      organization_id: orgParceiro,
+      page_id: paginaId,
+      update: BYTES,
+      created_by: outra.user!.id,
     });
-    expect(error).toBeNull();
-
-    const { data: pagina } = await parceiro
-      .from("project_pages")
-      .select("snapshot, content")
-      .eq("id", paginaId)
-      .single();
-    expect(pagina!.snapshot).toBe("\\x0f0f");
-    const { data: restantes } = await parceiro
-      .from("project_page_updates")
-      .select("update")
-      .eq("page_id", paginaId);
-    expect(restantes).toEqual([{ update: "\\x0a0b" }]);
+    expect(error?.code).toBe("42501");
   });
 
-  it("a Duli não compacta a página do parceiro", async () => {
-    const { error } = await duli.rpc("compactar_pagina", {
-      p_page: paginaId,
-      p_snapshot: "\\x00",
-      p_ate: 9_999_999_999,
-      p_content: [],
+  it("a página não se apaga pela API (B3)", async () => {
+    const { data } = await parceiro.from("project_pages").delete().eq("id", paginaId).select("id");
+    expect(data ?? []).toEqual([]);
+    const ficou = await parceiro.from("project_pages").select("id").eq("id", paginaId);
+    expect(ficou.data).toHaveLength(1);
+    const pedacos = await parceiro.from("project_page_updates").select("id").eq("page_id", paginaId);
+    expect(pedacos.data!.length).toBeGreaterThan(0);
+  });
+
+  describe("compactar (B1)", () => {
+    const COLUNAS = "content, updated_at, updated_by, snapshot, snapshot_version";
+    const pagina = async () =>
+      (await parceiro.from("project_pages").select(COLUNAS).eq("id", paginaId).single()).data!;
+    const pedacos = async () =>
+      (
+        await parceiro
+          .from("project_page_updates")
+          .select("id")
+          .eq("page_id", paginaId)
+          .order("id")
+      ).data!.map((p) => p.id);
+    const gravar = async () =>
+      (
+        await parceiro
+          .from("project_page_updates")
+          .insert({ organization_id: orgParceiro, page_id: paginaId, update: BYTES })
+          .select("id")
+          .single()
+      ).data!.id;
+    const compactar = (quem: Cliente, ids: number[], versao: number, snapshot = "\\x0f0f") =>
+      quem.rpc("compactar_pagina", {
+        p_page: paginaId,
+        p_snapshot: snapshot,
+        p_ids: ids,
+        p_versao: versao,
+      });
+
+    it("grava o snapshot e apaga só os da lista, mesmo com id menor de fora", async () => {
+      const naoLido = await gravar();
+      const lido = await gravar();
+      const antes = await pagina();
+
+      const { data, error } = await compactar(parceiro, [lido], antes.snapshot_version);
+      expect(error).toBeNull();
+      expect(data).toBe(antes.snapshot_version + 1);
+
+      const restam = await pedacos();
+      expect(restam).toContain(naoLido);
+      expect(restam).not.toContain(lido);
+
+      // Compactar acontece ao abrir, e abrir não é editar.
+      const depois = await pagina();
+      expect(depois.snapshot).toBe("\\x0f0f");
+      expect(depois.updated_at).toBe(antes.updated_at);
+      expect(depois.updated_by).toBe(antes.updated_by);
+      expect(depois.content).toEqual(antes.content);
     });
-    expect(error).not.toBeNull();
-    const { data } = await parceiro
-      .from("project_page_updates")
-      .select("id")
-      .eq("page_id", paginaId);
-    expect(data!.length).toBeGreaterThan(0);
+
+    it("duas com a mesma versão: a segunda não grava nem apaga", async () => {
+      const id = await gravar();
+      const { snapshot_version: versao } = await pagina();
+      expect((await compactar(parceiro, [], versao)).data).toBe(versao + 1);
+
+      const segunda = await compactar(parceiro, [id], versao, "\\x00");
+      expect(segunda.error).toBeNull();
+      expect(segunda.data).toBeNull();
+      expect((await pagina()).snapshot).toBe("\\x0f0f");
+      expect(await pedacos()).toContain(id);
+    });
+
+    it("a Duli não compacta a página do parceiro", async () => {
+      const ids = await pedacos();
+      const antes = await pagina();
+      const { data } = await compactar(duli, ids, antes.snapshot_version, "\\x00");
+      expect(data).toBeNull();
+      expect(await pagina()).toEqual(antes);
+      expect(await pedacos()).toEqual(ids);
+    });
+
+    it("editar continua carimbando a data", async () => {
+      const antes = await pagina();
+      await parceiro.from("project_pages").update({ content: [] }).eq("id", paginaId);
+      expect((await pagina()).updated_at).not.toBe(antes.updated_at);
+    });
   });
 
   describe("arquivos colados na página", () => {

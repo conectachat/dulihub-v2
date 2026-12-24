@@ -110,17 +110,23 @@ describe("ProvedorSupabase", () => {
     expect(ana.doc.getText("t").toString()).toBe(autor.getText("t").toString());
   });
 
-  it("não compacta, por mais pedaços que haja (S0)", async () => {
+  it("com mais de 50 pedaços, compacta ao abrir sem mudar o texto nem o autor", async () => {
     mundoAtual = novoMundo(PAGINA);
+    mundoAtual.pages[0].updated_by = "outra";
     const autor = new Y.Doc();
     autor.on("update", (u: Uint8Array) =>
       mundoAtual.updates.push({ id: mundoAtual.proximoId++, page_id: PAGINA, update: paraBytea(u) }),
     );
-    for (let i = 0; i < 60; i++) autor.getText("t").insert(i, "x");
+    for (let i = 0; i < 60; i++) autor.getText("t").insert(i, String(i % 10));
+
     await abrir().sincronizou;
     await esperar(20);
-    expect(mundoAtual.updates).toHaveLength(60);
-    expect(mundoAtual.pages[0].snapshot).toBeNull();
+    expect(mundoAtual.updates).toHaveLength(0);
+    expect(mundoAtual.pages[0]).toMatchObject({ snapshot_version: 1, updated_by: "outra" });
+
+    const depois = abrir();
+    await depois.sincronizou;
+    expect(depois.doc.getText("t").toString()).toBe(autor.getText("t").toString());
   });
 
   it("trocada a sessão, nada sobe em nome de outra pessoa (S4)", async () => {

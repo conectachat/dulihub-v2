@@ -44,8 +44,15 @@ type Pendente = { update: Uint8Array; chave: Promise<string> };
 export type Estado = "carregando" | "falhou-ao-abrir" | "salvando" | "salvo" | "erro";
 
 export interface Transporte {
-  carregar(): Promise<{ snapshot: Uint8Array | null; pedacos: Pedaco[] }>;
+  carregar(): Promise<{ snapshot: Uint8Array | null; versao: number; pedacos: Pedaco[] }>;
   buscarDepois(id: number): Promise<Pedaco[]>;
+  /** O snapshot e a versão dele, lidos juntos; nulo se a versão é a mesma. */
+  snapshotSeMudou(versao: number): Promise<{ snapshot: Uint8Array | null; versao: number } | null>;
+  /**
+   * Troca os pedaços `ids` pelo snapshot, se a versão ainda for `versao`.
+   * Devolve a nova; nulo se alguém compactou antes.
+   */
+  compactar(snapshot: Uint8Array, ids: number[], versao: number): Promise<number | null>;
   /** Grava um pedaço e devolve o id que o banco deu. */
   gravar(update: Uint8Array): Promise<number>;
   transmitir(evento: "update" | "awareness", dados: Uint8Array): void;
@@ -59,6 +66,8 @@ export class Sincronia {
   pronto = false;
 
   private ultimoId = 0;
+  /** A versão do snapshot que já está no documento. */
+  private versao = 0;
   private pendentes: Pendente[] = [];
   /** A rodada de gravação em andamento; nunca rejeita. */
   private rodada: Promise<void> | null = null;
@@ -67,6 +76,7 @@ export class Sincronia {
   private despedida: Promise<void> | null = null;
   /** Encerra a espera entre duas tentativas de abrir. */
   private acordar: () => void = () => {};
+  private readonly limiteCompactacao: number;
   private readonly espera: number;
   private readonly esperaAbertura: (tentativa: number) => number;
   private readonly prazoDeposito: number;
@@ -80,6 +90,8 @@ export class Sincronia {
     private readonly doc: Y.Doc,
     private readonly transporte: Transporte,
     opcoes: {
+      /** Acima de quantos pedaços a abertura os troca por um snapshot. */
+      limiteCompactacao?: number;
       /** Espera antes de tentar gravar de novo, em ms. */
       esperaRetentativa?: number;
       /** Espera antes de tentar abrir de novo, por tentativa, em ms. */
@@ -97,6 +109,7 @@ export class Sincronia {
   ) {
     this.presencaPropria = !opcoes.awareness;
     this.awareness = opcoes.awareness ?? new Awareness(doc);
+    this.limiteCompactacao = opcoes.limiteCompactacao ?? 50;
     this.espera = opcoes.esperaRetentativa ?? 3_000;
     this.esperaAbertura =
       opcoes.esperaAbertura ?? ((tentativa) => Math.min(3_000 * 2 ** tentativa, 30_000));
@@ -125,7 +138,7 @@ export class Sincronia {
 
     const carga = await this.carregarAteConseguir();
     if (!carga || this.destruida) return;
-    if (carga.snapshot) Y.applyUpdate(this.doc, carga.snapshot, REMOTO);
+    this.aplicarSnapshot(carga);
     this.aplicarDoBanco(carga.pedacos);
 
     // O que ficou no aparelho da última vez. É o que faz o texto **voltar**
@@ -136,6 +149,8 @@ export class Sincronia {
     this.pronto = true;
     if (this.pendentes.length > 0) void this.gravarPendentes();
     else this.avisar("salvo");
+
+    if (carga.pedacos.length > this.limiteCompactacao) void this.compactar(carga.pedacos);
 
     // Anuncia a presença: quem já está na página responde com a dela.
     this.transmitirPresenca([this.doc.clientID]);
@@ -169,6 +184,10 @@ export class Sincronia {
     if (!this.pronto || this.destruida) return;
     void this.gravarPendentes();
     this.aplicarDoBanco(await this.transporte.buscarDepois(this.ultimoId));
+    // Depois dos pedaços: o que foi compactado entre as duas leituras já está
+    // no snapshot. Ao contrário, sumiria das duas.
+    const novo = await this.transporte.snapshotSeMudou(this.versao);
+    if (novo && !this.destruida) this.aplicarSnapshot(novo);
     if (!this.destruida) this.transmitirPresenca([this.doc.clientID]);
   }
 
@@ -213,6 +232,26 @@ export class Sincronia {
       }
     }
     return null;
+  }
+
+  private aplicarSnapshot(s: { snapshot: Uint8Array | null; versao: number }) {
+    if (s.snapshot) Y.applyUpdate(this.doc, s.snapshot, REMOTO);
+    this.versao = s.versao;
+  }
+
+  /** Só apaga o que está no snapshot: os pedaços que esta página leu. */
+  private async compactar(lidos: Pedaco[]): Promise<void> {
+    try {
+      const nova = await this.transporte.compactar(
+        Y.encodeStateAsUpdate(this.doc),
+        lidos.map((p) => p.id),
+        this.versao,
+      );
+      if (nova !== null) this.versao = nova;
+    } catch {
+      // Só economia de leitura: os pedaços continuam lá, e a próxima
+      // abertura tenta de novo.
+    }
   }
 
   private aplicarDoBanco(pedacos: Pedaco[]) {

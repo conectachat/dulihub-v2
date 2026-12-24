@@ -39,6 +39,11 @@ export type OpcoesDoProvedor = {
 /** A sessão deixou de ser de quem abriu a página. */
 class OutraPessoa extends Error {}
 
+const snapshotDe = (linha: { snapshot: string | null; snapshot_version: number }) => ({
+  snapshot: linha.snapshot ? deBytea(linha.snapshot) : null,
+  versao: linha.snapshot_version,
+});
+
 /** Quantos pedaços por leitura. O servidor pode devolver menos. */
 const POR_LEITURA = 1_000;
 /** Acima disto o pedaço não vai pelo canal: os outros o leem do banco. */
@@ -81,13 +86,33 @@ export class ProvedorSupabase implements UnifiedProvider {
         const pedacos = await this.lerPedacos(0);
         const { data, error } = await supabase
           .from("project_pages")
-          .select("snapshot")
+          .select("snapshot, snapshot_version")
           .eq("id", paginaId)
           .single();
         if (error) throw error;
-        return { snapshot: data.snapshot ? deBytea(data.snapshot) : null, pedacos };
+        return { ...snapshotDe(data), pedacos };
       },
       buscarDepois: (id) => this.lerPedacos(id),
+      snapshotSeMudou: async (versao) => {
+        const { data, error } = await supabase
+          .from("project_pages")
+          .select("snapshot, snapshot_version")
+          .eq("id", paginaId)
+          .neq("snapshot_version", versao)
+          .maybeSingle();
+        if (error) throw error;
+        return data && snapshotDe(data);
+      },
+      compactar: async (snapshot, ids, versao) => {
+        const { data, error } = await supabase.rpc("compactar_pagina", {
+          p_page: paginaId,
+          p_snapshot: paraBytea(snapshot),
+          p_ids: ids,
+          p_versao: versao,
+        });
+        if (error) throw error;
+        return data;
+      },
       gravar: async (update) => {
         await this.conferirSessao();
         const { data, error } = await supabase

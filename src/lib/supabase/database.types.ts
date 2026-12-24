@@ -1848,6 +1848,7 @@ export type Database = {
           organization_id: string
           project_id: string
           snapshot: string | null
+          snapshot_version: number
           updated_at: string
           updated_by: string | null
         }
@@ -1859,6 +1860,7 @@ export type Database = {
           organization_id: string
           project_id: string
           snapshot?: string | null
+          snapshot_version?: number
           updated_at?: string
           updated_by?: string | null
         }
@@ -1870,6 +1872,7 @@ export type Database = {
           organization_id?: string
           project_id?: string
           snapshot?: string | null
+          snapshot_version?: number
           updated_at?: string
           updated_by?: string | null
         }
@@ -2645,12 +2648,12 @@ export type Database = {
       }
       compactar_pagina: {
         Args: {
-          p_ate: number
-          p_content: Json
+          p_ids: number[]
           p_page: string
           p_snapshot: string
+          p_versao: number
         }
-        Returns: undefined
+        Returns: number
       }
       confirmar_forma_de_pagamento_pela_equipe: {
         Args: { p_negocio: string; p_observacao?: string }
