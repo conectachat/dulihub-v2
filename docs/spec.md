@@ -388,6 +388,7 @@ Dúvidas que bloqueiam este módulo estão em §10 (Q1, Q2, Q4 e Q14; a Q3 foi d
 | REC-10 | Na criação, as parcelas aparecem numa tabela editável (valor, vencimento e forma por parcela), e a cobrança só grava quando a soma fecha com o total. Tudo-ou-nada, com a organização do cliente (fecha I20 e I24 na cobrança manual) *(`criar_cobranca`, 0076, 3/dez)* | P0 | ✅ |
 | REC-11 | Depois de criada, "Editar parcelas": muda valor e forma (inclusive de parcela paga), vencimento da parcela em aberto, inclui e remove parcelas em aberto, e muda o total explicitamente; tudo no histórico do cliente *(`reprogramar_cobranca`, 0077 e 0078)* | P0 | ✅ |
 | REC-12 | Toda alteração em cobrança e parcela fica registrada com quem fez, quando, o antes e o depois; o registro sobrevive à exclusão e ninguém o altera. A janela "Alterações" mostra o nome atual de quem fez (senão o e-mail guardado, senão "Sistema") *(0074 e 0075)* | P0 | ✅ |
+| REC-13 | **Nova cobrança em duas moedas**: a janela aceita uma segunda parte na outra moeda, cada parte com valor e parcelas próprios, e cria uma cobrança por parte, com a moeda no nome, sem somar nem converter. Critério de aceite: `docs/superpowers/specs/2026-12-24-cobranca-em-duas-moedas-design.md` | P0 | ⬜ |
 
 Critério de aceite do REC-6 (entrega 4a; o resto em `docs/superpowers/specs/2026-11-21-entrega-4a-forma-de-pagamento-design.md` §8):
 
@@ -708,6 +709,7 @@ e cada pessoa da equipe define a sua senha.
 | 23/nov | O cliente que já respondeu a forma de pagamento e abre o link de novo lê "Você já respondeu", e não "peça um novo link" (FIC-8). Itaú e C6 saem também da lista de integrações da Configuração |
 | 23/nov | A cópia de segurança e o monitor (OPS-1, OPS-2) ficam para quando os clientes tiverem acesso ao app; o plano pago do Supabase ainda não compensa (Q13) |
 | 24/nov | Parceiros e clientes de parceiro antes da Fase 7 (7.17): o parceiro é organização `partner`, e o cliente é da Duli, marcado com o parceiro, sem acesso novo. O cliente de parceiro tem só o nome; o contato mostrado é o do parceiro. Não passa pelo CRM: ficha, processo e cobrança à mão no perfil, uma cobrança por cliente. O parceiro tem dados cadastrais completos para a invoice. Sem conversão de cliente existente |
+| 24/dez | Combinado com parte em dólar e parte em reais vira **duas cobranças criadas na mesma janela**, uma por moeda, e não uma cobrança com parcelas em moedas diferentes (REC-13). Preço em dólar com um pedaço pago em reais é outro caso e ficou de fora (Renato) |
 
 ## 11. Ordem proposta
 
