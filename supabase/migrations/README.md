@@ -23,11 +23,18 @@ Os arquivos estão corretos e completos: aplicá-los em ordem num banco vazio
 reproduz o schema. A ausência é só no registro interno, e não afeta nada
 enquanto as migrations forem aplicadas em sequência a partir de um banco vazio.
 
+## Nota sobre a 0082
+
+Aplicada em 24/12/2026 pelo editor de SQL do Supabase: a confirmação do
+conector voltava recusada. Também **não consta no histórico interno**.
+Conferida no banco logo depois (função, coluna, gatilho e policies iguais às do
+arquivo; páginas e pedaços sem mudança).
+
 ## Conferência
 
 A lista de arquivos deve bater com o que o banco tem registrado. Para conferir,
 comparar `ls` desta pasta com a lista de migrations do projeto Supabase,
-lembrando do desencontro conhecido da 0001 e 0002 acima.
+lembrando do desencontro conhecido da 0001, da 0002 e da 0082 acima.
 
 ## Tipos gerados
 

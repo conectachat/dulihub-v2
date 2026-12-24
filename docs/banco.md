@@ -9,8 +9,8 @@ precisar ler 38 migrations para responder "onde está X e quem pode tocar".
 resumo delas; se divergir, a migration vence e este arquivo está errado.
 **Toda migration atualiza este arquivo no mesmo commit.**
 
-Situação: 0001 a 0081 aplicadas; a 0082 (Observações: `snapshot_version` e
-compactação sem perda) está escrita e **ainda não foi aplicada**; este mapa descreve até a 0072 e as
+Situação: 0001 a 0082 aplicadas (a 0082, das Observações, à mão no editor de
+SQL em 24/dez: não consta no histórico interno do banco); este mapa descreve até a 0072 e as
 0079 a 0081 (Conversas). As 0074 a 0078, do registro de alterações e da
 reprogramação da cobrança, ainda não estão aqui (a 0073 não existe). A 0039 entrou depois da 0042, quando a conta
 `teste-staff` passou a existir). Colunas atuais:
