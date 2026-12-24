@@ -308,3 +308,13 @@ de publicado, e passou.
   acima dele.
 - **Vídeo incorporado** saiu de `insertBlock`: nenhuma tela o oferecia.
 - **Cores do realce de sintaxe:** exceção registrada no AGENTS.md.
+
+A revisão de código dessas pendências achou quatro pontos, corrigidos junto:
+Backspace também não junta o título com o **título** de cima; Enter no começo
+de um toggle com marcador não põe a linha no toggle de cima; o motivo da recusa
+vai ao console mesmo depois de uma queda de rede; e lista (`- `, `1. `, `[] ` ou
+os botões da barra) no título de um toggle leva o conteúdo junto.
+
+**Registrado, sem correção:** se a aba morre logo depois de abrir uma página
+vazia, antes de o banco confirmar, reabrir marca a pessoa em "Editado por" sem
+ela ter digitado. É raro e só afeta autor e data.

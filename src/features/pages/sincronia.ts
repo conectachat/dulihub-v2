@@ -380,8 +380,12 @@ export class Sincronia {
       this.recusada = false;
       this.avisar("salvo");
     } catch (erro) {
-      if (this.falhas === 0) console.warn("Observações: a gravação falhou", erro);
-      this.recusada = this.desistir(erro);
+      const recusada = this.desistir(erro);
+      // Uma vez por motivo: a recusa pode vir depois de uma queda de rede.
+      if (this.falhas === 0 || (recusada && !this.recusada)) {
+        console.warn("Observações: a gravação falhou", erro);
+      }
+      this.recusada = recusada;
       this.avisar(this.recusada ? "recusado" : "erro");
       // Recusada, quem tenta de novo é a conferência com o banco: o acesso
       // pode voltar.

@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 
-import { ListStyleType, someList, toggleList } from '@platejs/list';
+import { ListStyleType, someList } from '@platejs/list';
 import {
   useIndentTodoToolBarButton,
   useIndentTodoToolBarButtonState,
@@ -10,6 +10,7 @@ import {
 import { List, ListOrdered, ListTodoIcon } from 'lucide-react';
 import { useEditorRef, useEditorSelector } from 'platejs/react';
 
+import { alternarLista } from '@/components/editor/regras-do-toggle';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -44,7 +45,7 @@ export function BulletedListToolbarButton() {
       <ToolbarSplitButtonPrimary
         className="data-[state=on]:bg-accent data-[state=on]:text-accent-foreground"
         onClick={() => {
-          toggleList(editor, {
+          alternarLista(editor, {
             listStyleType: ListStyleType.Disc,
           });
         }}
@@ -62,7 +63,7 @@ export function BulletedListToolbarButton() {
           <DropdownMenuGroup>
             <DropdownMenuItem
               onClick={() =>
-                toggleList(editor, {
+                alternarLista(editor, {
                   listStyleType: ListStyleType.Disc,
                 })
               }
@@ -74,7 +75,7 @@ export function BulletedListToolbarButton() {
             </DropdownMenuItem>
             <DropdownMenuItem
               onClick={() =>
-                toggleList(editor, {
+                alternarLista(editor, {
                   listStyleType: ListStyleType.Circle,
                 })
               }
@@ -86,7 +87,7 @@ export function BulletedListToolbarButton() {
             </DropdownMenuItem>
             <DropdownMenuItem
               onClick={() =>
-                toggleList(editor, {
+                alternarLista(editor, {
                   listStyleType: ListStyleType.Square,
                 })
               }
@@ -124,7 +125,7 @@ export function NumberedListToolbarButton() {
       <ToolbarSplitButtonPrimary
         className="data-[state=on]:bg-accent data-[state=on]:text-accent-foreground"
         onClick={() =>
-          toggleList(editor, {
+          alternarLista(editor, {
             listStyleType: ListStyleType.Decimal,
           })
         }
@@ -142,7 +143,7 @@ export function NumberedListToolbarButton() {
           <DropdownMenuGroup>
             <DropdownMenuItem
               onSelect={() =>
-                toggleList(editor, {
+                alternarLista(editor, {
                   listStyleType: ListStyleType.Decimal,
                 })
               }
@@ -151,7 +152,7 @@ export function NumberedListToolbarButton() {
             </DropdownMenuItem>
             <DropdownMenuItem
               onSelect={() =>
-                toggleList(editor, {
+                alternarLista(editor, {
                   listStyleType: ListStyleType.LowerAlpha,
                 })
               }
@@ -160,7 +161,7 @@ export function NumberedListToolbarButton() {
             </DropdownMenuItem>
             <DropdownMenuItem
               onSelect={() =>
-                toggleList(editor, {
+                alternarLista(editor, {
                   listStyleType: ListStyleType.UpperAlpha,
                 })
               }
@@ -169,7 +170,7 @@ export function NumberedListToolbarButton() {
             </DropdownMenuItem>
             <DropdownMenuItem
               onSelect={() =>
-                toggleList(editor, {
+                alternarLista(editor, {
                   listStyleType: ListStyleType.LowerRoman,
                 })
               }
@@ -178,7 +179,7 @@ export function NumberedListToolbarButton() {
             </DropdownMenuItem>
             <DropdownMenuItem
               onSelect={() =>
-                toggleList(editor, {
+                alternarLista(editor, {
                   listStyleType: ListStyleType.UpperRoman,
                 })
               }
@@ -195,11 +196,17 @@ export function NumberedListToolbarButton() {
 export function TodoListToolbarButton(
   props: React.ComponentProps<typeof ToolbarButton>
 ) {
+  const editor = useEditorRef();
   const state = useIndentTodoToolBarButtonState({ nodeType: 'todo' });
   const { props: buttonProps } = useIndentTodoToolBarButton(state);
 
   return (
-    <ToolbarButton {...props} {...buttonProps} tooltip="Lista de tarefas">
+    <ToolbarButton
+      {...props}
+      {...buttonProps}
+      onClick={() => alternarLista(editor, { listStyleType: 'todo' })}
+      tooltip="Lista de tarefas"
+    >
       <ListTodoIcon />
     </ToolbarButton>
   );

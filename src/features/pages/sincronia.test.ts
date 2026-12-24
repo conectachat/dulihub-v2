@@ -292,6 +292,23 @@ describe("Sincronia", () => {
     expect((await abrir(banco, novoCanal())).texto()).toBe("xy");
   });
 
+  it("queda de rede e depois recusa: o motivo da recusa também vai para o console", async () => {
+    const aviso = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const falhas: Falhas = { gravar: 1_000, erro: new Error("rede") };
+      const ana = await abrir(novoBanco(), novoCanal(), { falhas });
+      ana.doc.getText("t").insert(0, "x");
+      await assentar();
+      falhas.erro = new Error("recusa definitiva");
+      ana.s.tentarAgora();
+      await assentar();
+      const motivos = aviso.mock.calls.map(([, e]) => (e as Error).message);
+      expect(motivos).toEqual(["rede", "recusa definitiva"]);
+    } finally {
+      aviso.mockRestore();
+    }
+  });
+
   it("falhando sempre, espera cada vez mais entre as tentativas", async () => {
     vi.useFakeTimers();
     try {
