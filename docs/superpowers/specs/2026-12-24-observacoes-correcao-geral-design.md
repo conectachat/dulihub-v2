@@ -278,3 +278,28 @@ Renato.
 
 A documentação muda no mesmo trabalho: PRO-4 em `docs/spec.md`, I22, M14 e
 M23 em `docs/revisao-2026-11.md`, `docs/banco.md` e `docs/plano.md`.
+
+## Revisão final (24/12/2026)
+
+Dois revisores, um no salvamento e no banco, outro no editor. Corrigidos, cada
+um com o teste que o reproduz: troca de conta na mesma aba (S4); Shift+Tab em
+toggle na margem; "Transformar em" sobre citação com imagem ou tabela, e com
+vários parágrafos da mesma citação; cursor que ia para o fim ao virar citação
+ou código; soltar, colar e Ctrl+Enter no meio de um toggle (T2); pedaço
+ilegível no aparelho que impedia abrir; convite "Toggle vazio" em toggle com
+conteúdo depois de mover um bloco para cima dele.
+
+Registrados, sem correção agora:
+
+- Recusa definitiva com a página aberta tenta de novo a cada 3 s; erro
+  permanente que não é de acesso também, sem dizer o motivo.
+- Pedaço de id menor pode demorar a aparecer para quem já está com a página
+  aberta; recarregar resolve.
+- Página nunca aberta conta como "Editado por" quem a abriu primeiro.
+- Backspace no começo do título de um toggle com conteúdo, logo abaixo de um
+  toggle aberto, passa o conteúdo para o de cima. Nada se perde; Ctrl+Z desfaz.
+- Enter no começo do título de um toggle fechado deixa o texto do título
+  abaixo, sem o conteúdo (comportamento do Plate).
+- Vídeo incorporado em `insertBlock` está errado, mas nenhuma tela o oferece.
+- `code-block-node.tsx` mantém hex: são as cores do realce de sintaxe, exceção
+  à regra de cor por token.

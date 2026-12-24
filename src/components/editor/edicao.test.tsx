@@ -392,6 +392,14 @@ describe("nada some (T4)", () => {
     expect(aberto(editor, "A")).toBe(true);
   });
 
+  it("mover um bloco para cima do toggle aberto não o faz parecer vazio", async () => {
+    const editor = await abrir(b("A", "toggle"), dentro("um"), b("fim"));
+    await alternar(editor, "A");
+    await fazer(() => soltarBlocos(editor, ["fim"], 0));
+    expect(mapa(editor)).toEqual(["0 p fim", "0 toggle A", "1 p um"]);
+    expect(document.body.textContent).not.toContain("Toggle vazio");
+  });
+
   it("escrever em outro lugar não abre toggle nenhum", async () => {
     const editor = await abrir(b("A", "toggle"), dentro("um"), b("fora"));
     cursor(editor, 2);

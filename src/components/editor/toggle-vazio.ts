@@ -17,7 +17,7 @@ export const toggleVazio = (toggle: TElement, seguinte: TElement | undefined) =>
 
 /** O primeiro parágrafo de dentro, logo abaixo do título, já com o cursor. */
 export const escreverDentroDoToggle = (editor: PlateEditor, toggle: TElement) => {
-  const path = editor.api.findPath(toggle);
+  const path = editor.api.node({ id: toggle.id as string, at: [] })?.[1];
   if (!path) return;
 
   editor.tf.insertNodes(

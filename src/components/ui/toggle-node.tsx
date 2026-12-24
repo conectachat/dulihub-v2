@@ -59,7 +59,9 @@ function ConviteDoToggleVazio({ element }: { element: TElement }) {
   const readOnly = useReadOnly();
   const vazio = useEditorSelector(
     (editor) => {
-      const path = editor.api.findPath(element);
+      // Pelo id: `findPath` ainda devolve o lugar antigo quando um bloco
+      // acaba de ser movido para cima deste.
+      const path = editor.api.node({ id: element.id as string, at: [] })?.[1];
       if (!path) return false;
       return toggleVazio(
         element,
