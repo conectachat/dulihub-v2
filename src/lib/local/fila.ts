@@ -27,6 +27,11 @@ import type { Linha } from "./espelho";
  * Recusa nunca desfaz nada sozinha. O item fica em conflito, com a frase de
  * `traduzirErro`, e quem decide é quem gravou — foi a escolha do Renato em
  * 21/set: "guardar e perguntar".
+ *
+ * Aceito também não sai na hora: vira `enviada` e continua por cima do espelho
+ * até uma leitura bem-sucedida trazer a linha (`sincronizador.ts`). Saindo ao
+ * subir, a gravação sumia da tela se a rede caísse entre o envio e a leitura.
+ * `enviada` não sobe de novo, não segura dependente e não conta como espera.
  */
 
 export type Operacao =
@@ -64,7 +69,11 @@ export type ItemDaFila = {
   /** "Renomear a tag EB-1A" — o que a bandeja mostra. */
   rotulo: string;
   criada_em: string;
-  estado: "pendente" | "conflito";
+  /**
+   * `pendente` espera subir; `conflito` espera alguém decidir; `enviada` o
+   * servidor já aceitou, e só espera a leitura trazer.
+   */
+  estado: "pendente" | "conflito" | "enviada";
   enviada_em: string | null;
   /** A frase de `traduzirErro`, quando em conflito. */
   motivo: string | null;
@@ -105,7 +114,11 @@ export interface ArmazemDaFila {
    * levava junto a versão nova — e o segundo clique se perdia calado (G7).
    */
   apagarSeIgual(item: ItemDaFila): Promise<void>;
-  /** Grava `novo` no lugar de `anterior`, só se `anterior` ainda estiver lá. */
+  /**
+   * Grava `novo` no lugar de `anterior`, só se `anterior` ainda estiver lá e
+   * não tiver subido: com duas abas mandando o mesmo item, a recusa da
+   * segunda não pode desmentir o que o servidor já aceitou da primeira.
+   */
   gravarSeIgual(anterior: ItemDaFila, novo: ItemDaFila): Promise<void>;
 }
 
@@ -159,7 +172,15 @@ export async function enfileirar(
   return item;
 }
 
-/** O alvo ainda está na fila? Então quem o altera depende dele. */
+/** O servidor ainda não tem este item: espera subir, ou foi recusado. */
+export function esperaServidor(item: ItemDaFila): boolean {
+  return item.estado === "pendente" || item.estado === "conflito";
+}
+
+/**
+ * O alvo ainda está na fila? Então quem o altera depende dele. Amarrar a um
+ * item `enviada` é inofensivo: só conflito segura dependente.
+ */
 export function dependeDe(itens: ItemDaFila[], alvo: string): string[] {
   return itens.some((i) => i.alvo === alvo) ? [alvo] : [];
 }
@@ -285,7 +306,7 @@ export async function drenar(
   let conflitos = 0;
 
   for (const item of itens) {
-    if (item.estado === "conflito") continue;
+    if (item.estado !== "pendente") continue;
 
     if (item.depende.some((d) => envenenados.has(d))) {
       envenenados.add(item.alvo);
@@ -328,7 +349,11 @@ export async function drenar(
     }
 
     subiram += 1;
-    await armazem.apagarSeIgual(item);
+    await armazem.gravarSeIgual(item, {
+      ...item,
+      estado: "enviada",
+      enviada_em: new Date().toISOString(),
+    });
   }
 
   return { subiram, conflitos, parou: null };

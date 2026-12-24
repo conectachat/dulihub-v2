@@ -66,6 +66,15 @@ describe("bandeja de sincronização", () => {
     expect(await screen.findByText(/Tudo salvo no servidor/i)).toBeTruthy();
   });
 
+  it("o que já subiu e só espera a leitura conta como salvo no servidor", async () => {
+    await fila.fila.put(item({ estado: "enviada", enviada_em: "2026-09-21T10:00:01Z" }));
+    render(<Bandeja userId={USUARIO} />);
+
+    expect(
+      await screen.findByText("Tudo salvo no servidor. Nada esperando neste aparelho."),
+    ).toBeTruthy();
+  });
+
   it("mostra o que está esperando, com o que é", async () => {
     await fila.fila.put(item({}));
     render(<Bandeja userId={USUARIO} />);

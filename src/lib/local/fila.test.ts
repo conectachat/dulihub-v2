@@ -153,7 +153,7 @@ describe("drenar", () => {
 
     expect(rede.chamadas.map((c) => c.tipo)).toEqual(["inserir", "atualizar"]);
     expect(resultado.subiram).toBe(2);
-    expect(fila.itens).toEqual([]);
+    expect(fila.itens.map((i) => i.estado)).toEqual(["enviada", "enviada"]);
   });
 
   it("resposta perdida: repetir o mesmo insert não duplica nem trava a fila", async () => {
@@ -168,7 +168,7 @@ describe("drenar", () => {
 
     expect(resultado.subiram).toBe(1);
     expect(resultado.conflitos).toBe(0);
-    expect(fila.itens).toEqual([]);
+    expect(fila.itens.map((i) => i.estado)).toEqual(["enviada"]);
   });
 
   it("marcar de novo o que já está marcado não é erro, quando a operação diz", async () => {
@@ -238,7 +238,7 @@ describe("drenar", () => {
 
     expect(rede.chamadas.map((c) => c.tipo)).toEqual(["apagar", "existe"]);
     expect(resultado.subiram).toBe(1);
-    expect(fila.itens).toEqual([]);
+    expect(fila.itens.map((i) => i.estado)).toEqual(["enviada"]);
   });
 
   it("delete sem linha, mas a linha está lá: é a RLS recusando", async () => {
@@ -263,8 +263,11 @@ describe("drenar", () => {
     expect(resultado.subiram).toBe(1);
     expect(resultado.conflitos).toBe(0);
     expect(resultado.parou).toBeTruthy();
-    expect(fila.itens.map((i) => i.id)).toEqual(["b", "c"]);
-    expect(fila.itens.every((i) => i.estado === "pendente")).toBe(true);
+    expect(fila.itens.map((i) => [i.id, i.estado])).toEqual([
+      ["a", "enviada"],
+      ["b", "pendente"],
+      ["c", "pendente"],
+    ]);
   });
 
   describe("queda de rede que chega como resposta (G6)", () => {
@@ -313,7 +316,10 @@ describe("drenar", () => {
 
       expect(resultado.conflitos).toBe(1);
       expect(resultado.parou).toBeNull();
-      expect(fila.itens.map((i) => [i.id, i.estado])).toEqual([["a", "conflito"]]);
+      expect(fila.itens.map((i) => [i.id, i.estado])).toEqual([
+        ["a", "conflito"],
+        ["b", "enviada"],
+      ]);
     });
 
     it("a pergunta \"ainda existe?\" recusada pelo banco é conflito, não espera", async () => {
@@ -369,7 +375,7 @@ describe("drenar", () => {
       expect(fila.itens).toEqual([segunda]);
 
       await drenar(rede, fila);
-      expect(fila.itens).toEqual([]);
+      expect(fila.itens).toEqual([{ ...segunda, estado: "enviada", enviada_em: expect.any(String) }]);
       expect(rede.chamadas).toHaveLength(2);
     });
 
@@ -388,6 +394,79 @@ describe("drenar", () => {
       await drenar(rede, fila);
       expect(fila.itens).toEqual([segunda]);
       expect(fila.itens[0].estado).toBe("pendente");
+    });
+  });
+
+  describe("o que subiu espera a leitura (REC-13)", () => {
+    const criar = (id: string): Operacao => ({
+      tipo: "rpc",
+      nome: "criar_cobranca",
+      args: { p_cobranca: { id }, p_parcelas: [] },
+    });
+
+    it("o item aceito fica como enviada, com a hora", async () => {
+      const fila = armazem([item("a", [criar("c1")])]);
+
+      await drenar(transporte({}), fila);
+
+      expect([fila.itens[0].estado, fila.itens[0].enviada_em !== null]).toEqual(["enviada", true]);
+    });
+
+    it("enviada não sobe de novo", async () => {
+      const fila = armazem([item("a", [criar("c1")])]);
+      const rede = transporte({});
+
+      await drenar(rede, fila);
+      const segunda = await drenar(rede, fila);
+
+      expect(rede.chamadas).toHaveLength(1);
+      expect(segunda.subiram).toBe(0);
+    });
+
+    it("a 1ª sobe, a rede cai na 2ª: só a 2ª é mandada depois", async () => {
+      const fila = armazem([item("a", [criar("c1")]), item("b", [criar("c2")])]);
+
+      await drenar(transporte({ erros: [null, QUEDA] }), fila);
+      expect(fila.itens.map((i) => i.estado)).toEqual(["enviada", "pendente"]);
+
+      const enviados: unknown[] = [];
+      const rede = transporte({});
+      await drenar(
+        {
+          ...rede,
+          rpc: (nome, args) => {
+            enviados.push((args.p_cobranca as { id: string }).id);
+            return rede.rpc(nome, args);
+          },
+        },
+        fila,
+      );
+      expect(enviados).toEqual(["c2"]);
+      expect(fila.itens.map((i) => i.estado)).toEqual(["enviada", "enviada"]);
+    });
+
+    it("recusa de uma cobrança não segura a outra", async () => {
+      const fila = armazem([item("a", [criar("c1")]), item("b", [criar("c2")])]);
+
+      await drenar(transporte({ erros: [{ code: "42501" }] }), fila);
+
+      expect(fila.itens.map((i) => i.estado)).toEqual(["conflito", "enviada"]);
+    });
+
+    it("quem depende de um item enviado sobe normalmente", async () => {
+      const fila = armazem([
+        item("a", [criar("c1")], { alvo: "c1", estado: "enviada", enviada_em: "2026-12-24T10:00:00Z" }),
+        item("b", [{ tipo: "update", tabela: "installments", id: "p1", patch: {} }], {
+          alvo: "p1",
+          depende: ["c1"],
+        }),
+      ]);
+      const rede = transporte({});
+
+      await drenar(rede, fila);
+
+      expect(rede.chamadas.map((c) => c.tipo)).toEqual(["atualizar"]);
+      expect(fila.itens.map((i) => i.estado)).toEqual(["enviada", "enviada"]);
     });
   });
 

@@ -3,7 +3,8 @@ import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BancoLocal } from "@/lib/local/banco";
-import { BancoDaFila } from "@/lib/local/banco-da-fila";
+import { armazemDaFila, BancoDaFila } from "@/lib/local/banco-da-fila";
+import { drenar, type TransporteDaFila } from "@/lib/local/fila";
 import { esquecerUsuarioLocal } from "@/lib/local/usuario";
 
 /**
@@ -705,5 +706,75 @@ describe("cobrança que ainda não subiu", () => {
       tabela: "activities",
       linha: { organization_id: OUTRA_ORG, person_id: ERICK },
     });
+  });
+});
+
+describe("a rede cai entre duas cobranças (REC-13)", () => {
+  // As duas foram criadas; a primeira subiu, a segunda não, e nenhuma leitura
+  // trouxe nada. Antes, a que subiu saía da fila e sumia da tela.
+  const Q1 = "88888888-8888-4888-8888-888888888883";
+
+  /** Aceita tudo até a chamada `caiNa` (a partir de 1); dali em diante, sem rede. */
+  function rede(caiNa = Infinity) {
+    const aceitos: string[] = [];
+    let chamadas = 0;
+    const responder = (id: string) => {
+      chamadas += 1;
+      if (chamadas >= caiNa) return { error: { code: "", message: "TypeError: Failed to fetch", status: 0 } };
+      aceitos.push(id);
+      return { error: null };
+    };
+    const transporte: TransporteDaFila = {
+      inserir: async (_tabela, linha) => responder(String(linha.id)),
+      atualizar: async (_tabela, id) => ({ ...responder(id), linhas: 1 }),
+      apagar: async (_tabela, id) => ({ ...responder(id), linhas: 1 }),
+      existe: async () => ({ existe: true, error: null }),
+      rpc: async (_nome, args) => responder((args.p_cobranca as { id: string }).id),
+    };
+    return { transporte, aceitos };
+  }
+
+  it("as duas continuam na tela, a baixa na que subiu aparece, e nada sobe duas vezes", async () => {
+    await criarCobranca({ error: null }, formulario({ ...base, title: "Parte em dólar" }));
+    const [{ alvo: primeira }] = await fila.fila.toArray();
+    // A ordem de envio é a hora de criação: não pode empatar.
+    await new Promise((r) => setTimeout(r, 5));
+    await criarCobranca(
+      { error: null },
+      formulario({
+        ...base,
+        title: "Parte em real",
+        amount: "10.000,00",
+        currency: "BRL",
+        parcelas: plano([Q1, 10000, "2026-11-26"]),
+      }),
+    );
+    const segunda = (await fila.fila.toArray()).find((i) => i.alvo !== primeira)!.alvo;
+    const naTela = () => cobrancasDoContato(banco, fila, ERICK, "2026-11-26");
+
+    const caiu = rede(2);
+    await drenar(caiu.transporte, armazemDaFila(fila));
+
+    expect(caiu.aceitos).toEqual([primeira]);
+    expect((await naTela()).map((c) => [c.id, c.pendente])).toEqual([
+      [primeira, undefined],
+      [segunda, true],
+    ]);
+
+    await new Promise((r) => setTimeout(r, 5));
+    await darBaixa(
+      { error: null },
+      formulario({ id: P1, receivable_id: primeira, paid_on: "2026-11-26", moeda: "USD" }),
+    );
+    const paga = (await naTela())[0].parcelas.find((p) => p.id === P1);
+    expect(paga).toMatchObject({ paid_on: "2026-11-26", pendente: true });
+
+    const voltou = rede();
+    await drenar(voltou.transporte, armazemDaFila(fila));
+
+    expect(voltou.aceitos).toEqual([segunda, P1]);
+    expect((await naTela()).map((c) => c.id)).toEqual([primeira, segunda]);
+    expect((await naTela())[0].parcelas.find((p) => p.id === P1)?.paid_on).toBe("2026-11-26");
+    expect((await fila.fila.toArray()).every((i) => i.estado === "enviada")).toBe(true);
   });
 });

@@ -221,7 +221,7 @@ describe("fila contra o banco", () => {
 
     expect(repetida.subiram).toBe(1);
     expect(repetida.conflitos).toBe(0);
-    expect(segunda.itens).toEqual([]);
+    expect(segunda.itens.map((i) => i.estado)).toEqual(["enviada"]);
 
     const { count } = await parceiro
       .from("tags")
