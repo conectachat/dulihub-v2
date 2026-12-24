@@ -94,7 +94,21 @@ async function principal(): Promise<void> {
     log,
   };
 
+  // Conversas cuja pergunta acabou de ser respondida: o que a gravação final
+  // não fechou é fechado aqui, antes da próxima, em vez de esperar o
+  // reinício (D15). Uma pergunta por vez, então nada delas está rodando.
+  const aFechar = new Set<string>();
+
   while (!parando) {
+    for (const conversaId of aFechar) {
+      try {
+        await banco.marcarInterrompidas(conversaId);
+        aFechar.delete(conversaId);
+      } catch (e) {
+        log("não consegui fechar a conversa", conversaId, motivo(e));
+      }
+    }
+
     let pergunta;
     try {
       pergunta = await banco.reservarProxima();
@@ -113,6 +127,7 @@ async function principal(): Promise<void> {
     atual = tarefa;
     const { parar } = await tarefa;
     atual = null;
+    aFechar.add(pergunta.conversaId);
     if (parar) {
       log("o Claude não está na assinatura: o serviço para e não volta sozinho");
       process.exit(SAIR_SEM_VOLTAR);

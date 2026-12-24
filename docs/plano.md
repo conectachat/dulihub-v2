@@ -11,7 +11,7 @@ no `docs/spec.md`, que vem antes de qualquer funcionalidade nova.
 
 ---
 
-## 1. Estado atual (3/out/2026; hospedagem em 16/nov; Clientes em 19/nov; Ganho com resumo em 20/nov; forma de pagamento pelo link em 23/nov; parceiros e clientes de parceiro em 24/nov)
+## 1. Estado atual (3/out/2026; hospedagem em 16/nov; Clientes em 19/nov; Ganho com resumo em 20/nov; forma de pagamento pelo link em 23/nov; parceiros e clientes de parceiro em 24/nov; Conversas com o Claude em 22/dez)
 
 ### No ar
 
@@ -29,7 +29,7 @@ se encaixam: `docs/spec.md` §12.
 | CRM | Quadro do funil, com **cartões que se arrastam** entre as colunas (o seletor de etapa continua, para o celular) e o total de cada coluna por moeda; soltar em Ganho abre o **resumo**, e o cartão ganho leva aos processos; ganhos e perdidos ficam no quadro 30 dias e depois em **CRM › Encerradas** (busca por título ou contato); cada cartão mostra em que pé está a ficha de cadastro |
 | Lead (`/crm/[id]`) | O negócio enquanto está no funil: trilha das etapas, **Ganho com resumo** (numa gravação só: cliente, dono, participantes e um processo por visto), **Reabrir** um ganho e **Perdido** (com motivo); contato, **Vistos** (valor e moeda de cada um, total por moeda), origem, dono e participantes, dados cadastrais com o link da ficha, histórico. Sem processos e sem financeiro. No negócio ganho, a gestão **ajusta a data do ganho** (o cliente antigo ganho agora conta no mês certo). **Forma de pagamento**: definir, **Enviar ficha** com a prévia do que o cliente vai ver, o link da ficha com Copiar e WhatsApp, Editar e Cancelar link, Ajustar depois da recusa, Confirmar pela equipe e Refazer |
 | Projetos | Lista de processos: cliente, visto, status, progresso (etapas concluídas, em %), próximo prazo; busca por cliente ou título, filtro de status e total |
-| Processo | Status e campos do USCIS, inclusive quando a resposta da RFE foi enviada; abas **Etapas** (tabela com status, data prevista e de conclusão, sub-etapas em grupo), **Documentos** (pastas, envio, visualizar, aprovar, recusar com motivo, resolver) e **Observações** (editor estilo Notion, várias pessoas ao mesmo tempo) |
+| Processo | Status e campos do USCIS, inclusive quando a resposta da RFE foi enviada; abas **Etapas** (tabela com status, data prevista e de conclusão, sub-etapas em grupo), **Documentos** (pastas, envio, visualizar, aprovar, recusar com motivo, resolver) e **Observações** (editor estilo Notion, várias pessoas ao mesmo tempo); para o Renato, **Conversas** com o Claude lendo a pasta do cliente no OneDrive (abaixo, "Conversas com o Claude") |
 | Configurações | Etapas do funil, tags, catálogo de pastas, tipos de visto, status de etapa e **Parceiros** (nome, país, documento fiscal, endereço, e-mail e telefone — os dados da invoice; só o dono da Duli cadastra) — **abre e grava sem internet**, e sincroniza sozinha |
 | Sincronização | O que este aparelho gravou e o servidor ainda não recebeu; o que ele recusou, com o motivo |
 | Financeiro | **A receber**: cobrança por cliente, parcelas com vencimento, baixa (em dólar, a cotação é opcional: o dinheiro pode ficar em dólar e ser convertido depois), mudar o vencimento combinado com o cliente (fica no histórico), e o que venceu. Abre e grava sem internet |
@@ -40,7 +40,7 @@ se encaixam: `docs/spec.md` §12.
 |---|---|
 | Contatos | 76, importados do app antigo sem duplicata |
 | Organizações | Duli (raiz) e "Parceiro de Teste" (só para a suíte de testes) |
-| Banco | Supabase `xigmtofpmfqeehhcdasf`, migrations `0001` a `0066` em `supabase/migrations/` |
+| Banco | Supabase `xigmtofpmfqeehhcdasf`, migrations `0001` a `0081` em `supabase/migrations/` |
 | Arquivos | Buckets privados `documentos` (pastas do processo) e `observacoes` (colados no editor), 20 MB |
 | No aparelho | Cópia das tabelas de configuração e do que ela usa, por usuário (IndexedDB), mais a fila do que ainda não subiu |
 
@@ -441,6 +441,50 @@ na URL (PRO-6). O filtro roda no servidor do app sobre a lista inteira, sem
 migration; quando a lista for paginada, a busca vai para o banco. Desenho:
 `docs/superpowers/specs/2026-12-23-busca-de-projetos-design.md`.
 
+### Conversas com o Claude (15 a 24/dez)
+
+No ar desde 22/dez (PR #1; ajustes no PR #3, 24/dez). Na aba **Conversas** do
+processo, o Renato conversa com o Claude sobre o caso: o Claude lê a pasta do
+cliente no OneDrive, pesquisa na web e salva o que cria em `_Claude`, em texto
+e em Word. Funciona pelo celular, com o PC desligado. Requisitos CNV-1 a
+CNV-10 em `docs/spec.md` 7.18; desenho e plano em
+`docs/superpowers/specs/2026-12-15-conversas-com-o-claude-design.md` e
+`docs/superpowers/plans/2026-12-15-conversas-com-o-claude.md`.
+
+| Peça | Onde |
+|---|---|
+| A aba | `src/features/conversas/`. Lê do servidor e grava por Server Action; só com internet (exceção no `AGENTS.md`) |
+| O banco | 0079: quatro tabelas, o robô sem organização, gatilho que limita o que dono e robô mudam (`docs/banco.md` §2.8) |
+| O serviço | `runner/`, rodando na VPS como `dulihub-conversas` (systemd do usuário), com o login do plano Max do Renato pelo Agent SDK. Nunca a API paga |
+| Os arquivos | O espelho do OneDrive na VPS, que o `clientes-duli-sync` atualiza a cada 10 min e por onde sobem as `_Claude` |
+
+Decisões que ficam:
+
+- **Os arquivos de todos os clientes moram na VPS**, no espelho, de forma
+  permanente; a primeira ideia (só os clientes em uso, apagados depois de 7
+  dias) saiu com a versão enxuta de 19/dez. As conversas ficam em
+  `~/.claude` por 10 anos.
+- **O serviço publica à mão**: `git pull`, `bun install` e `restart` na VPS
+  (`runner/README.md`). O `push` só muda o app.
+- **A pasta do cliente se acha sem o nome exato** (24/dez): sem o número da
+  frente, sem maiúscula e acento; duas possíveis dão erro com as duas.
+
+O que falta:
+
+- **Fechar o critério de aceite** (Renato): o `.md` e o `.docx` aparecerem em
+  `_Claude` no OneDrive depois da sincronização, e a conversa lembrar da
+  anterior no dia seguinte.
+- O sinal de vida grava `versão dev`: falta pôr a versão (`VERSAO`) quando o
+  serviço é publicado.
+- Ninguém é avisado se o sincronizador do OneDrive falhar; o sinal é o arquivo
+  não aparecer. O script dele (`~/.local/share/clientes-duli/`) e as unidades
+  ficam só na VPS, fora do repositório.
+- A tela não mostra qual pasta o Claude leu quando o nome digitado não era o
+  exato; fica só no `journalctl` do serviço.
+- Risco conhecido, ainda sem decisão: um endereço da web que resolva para fora na conferência e para
+  dentro da VPS na abertura (*DNS rebinding*) passaria pela cerca do `WebFetch`.
+  Atenuante: o Claude não roda comandos e só escreve em `_Claude`.
+
 ---
 
 ## 3. Pendências do Renato
@@ -451,6 +495,7 @@ Coisas que dependem dele, fora do código.
 |---|---|
 | **Provedor de nota fiscal** — e confirmar com o contador como fatura em dólar | NFS-e ou invoice muda o desenho da Fase 3 |
 | **Tamanho dos arquivos no app antigo** (soma dos 4 buckets) | Decide se os documentos cabem no plano gratuito |
+| **Conferir as Conversas**: o arquivo do Claude em `_Claude` no OneDrive e a conversa lembrando no dia seguinte | Fecha o critério de aceite da 7.18 (CNV-7 e CNV-8) |
 
 Decisões abertas, sem pressa:
 

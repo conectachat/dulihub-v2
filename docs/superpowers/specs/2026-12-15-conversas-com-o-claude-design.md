@@ -252,10 +252,10 @@ automática na Fase 1.
 
 | Ponto | Como fica |
 |---|---|
-| Documentos do cliente na VPS | Só dos clientes com conversa nos últimos 7 dias, em disco permanente do serviço. Registrado em `docs/plano.md` e AGENTS.md, junto da regra "arquivo de cliente não vai ao aparelho" |
+| Documentos do cliente na VPS | ~~Só dos clientes com conversa nos últimos 7 dias~~ — mudou em 19/dez: **todos, de forma permanente**, no espelho do OneDrive (ver "LGPD, como ficou", no fim) |
 | Documentos enviados à Anthropic | Já é o caso hoje, no Claude chat. Sem mudança de natureza |
 | Texto malicioso num documento mandando o Claude abrir um link com dados | **Risco aceito pelo Renato** (15/dez): a web é parte do trabalho. Atenuante: o Claude não roda comandos e só escreve em `_Claude` |
-| Segredos (token do Claude, senha do robô, rclone) | Só no Ambiente do serviço `claude-duli` no Easypanel; nunca no repositório |
+| Segredos (token do Claude, senha do robô, rclone) | ~~Só no Ambiente do serviço `claude-duli` no Easypanel~~ — desde 19/dez, só na VPS: o login do Claude em `~/.claude`, o do OneDrive no `rclone` e o robô em `~/.config/dulihub-conversas/ambiente` (`chmod 600`); nunca no repositório |
 | Robô comprometido | Alcança só as conversas do Renato e a `_Claude` no OneDrive. Bloquear o usuário no Supabase corta tudo |
 
 ## Documentação a atualizar no fim
@@ -295,4 +295,13 @@ O Renato confirmou o objetivo: montar o caso inteiro dentro do DuliHub, sem ir e
 | `claude -p` com stream-json | Agent SDK (`query()`), com `canUseTool` restringindo leitura à pasta do cliente e escrita a `_Claude` |
 | Estágio "Trazendo a pasta do cliente…" | Sai: a pasta já está no disco. A tela mostra "Na fila…" e "Respondendo…" |
 
-Consequência aceita: a pasta do cliente pode estar até 10 min atrás do OneDrive. Plano: `docs/superpowers/plans/2026-12-15-conversas-com-o-claude.md`.
+Consequência aceita: a pasta do cliente pode estar até 10 min atrás do OneDrive.
+
+**LGPD, como ficou (substitui a linha "Documentos do cliente na VPS" da tabela
+acima):** os arquivos de **todos** os clientes ficam nesta VPS **de forma
+permanente**, no espelho de todas as pastas do OneDrive, e não só dos clientes
+com conversa nos últimos 7 dias; não há limpeza. A proteção é o disco da VPS e
+a cerca do serviço (o Claude lê só a pasta do cliente da conversa e escreve só
+em `_Claude`). As conversas e as cópias de arquivo que o Claude Code guarda
+ficam em `~/.claude` por **10 anos** (`cleanupPeriodDays: 3650`, D17).
+Registrado também em `docs/spec.md` §8 e no `AGENTS.md`. Plano: `docs/superpowers/plans/2026-12-15-conversas-com-o-claude.md`.

@@ -9,7 +9,9 @@ precisar ler 38 migrations para responder "onde está X e quem pode tocar".
 resumo delas; se divergir, a migration vence e este arquivo está errado.
 **Toda migration atualiza este arquivo no mesmo commit.**
 
-Situação: 0001 a 0072 aplicadas (a 0039 depois da 0042, quando a conta
+Situação: 0001 a 0081 aplicadas; este mapa descreve até a 0072 e as
+0079 a 0081 (Conversas). As 0074 a 0078, do registro de alterações e da
+reprogramação da cobrança, ainda não estão aqui (a 0073 não existe). A 0039 entrou depois da 0042, quando a conta
 `teste-staff` passou a existir). Colunas atuais:
 `src/lib/supabase/database.types.ts` (gerado, não se edita à mão).
 
@@ -19,13 +21,13 @@ Situação: 0001 a 0072 aplicadas (a 0039 depois da 0042, quando a conta
 
 | Regra | Como funciona |
 |---|---|
-| **`organization_id` em toda linha** | Herdado do registro-pai (nota herda da pessoa, pasta herda do processo, exigência herda do tipo de visto), nunca da associação de quem clicou. As três que não tinham (`pipeline_stages`, `visa_stages`, `opportunity_products` — esta apagada na 0054) ganharam na 0027. Exceções: `profiles` (é o usuário) e `organizations` (é a própria). |
+| **`organization_id` em toda linha** | Herdado do registro-pai (nota herda da pessoa, pasta herda do processo, exigência herda do tipo de visto), nunca da associação de quem clicou. As três que não tinham (`pipeline_stages`, `visa_stages`, `opportunity_products` — esta apagada na 0054) ganharam na 0027. Exceções: `profiles` (é o usuário) e `organizations` (é a própria); e `claude_runner_grants` e `claude_runner_status` (0079), que ligam uma pessoa ao seu robô das conversas e não são dado de negócio (§2.8). |
 | **Chave composta `(id, organization_id)`** | Cada tabela tem `unique (id, organization_id)` e as estrangeiras levam a organização junto (0016 em diante). O banco recusa pasta de A filha de pasta de B, negócio de A na etapa de B etc. — coisa que a RLS não vê, porque `with check` só olha a linha gravada. |
 | **RLS ligada em todas** | Toda policy é `to authenticated`. Nenhuma é `to anon`. O anônimo só entra pelas duas funções da ficha de cadastro (§3). Ninguém usa a chave mestra (service role) no app. |
 | **Papéis** | Por organização: `owner` (dono), `admin`, `staff` (colaborador). "Gestão" = `owner` ou `admin`. O cliente do portal **não** é membro de organização: chega pelo `people.user_id`. |
 | **Lápides** | Gatilho `private.marcar_lapide` (depois do `delete`) grava tabela, id e organização em `deleted_rows`, para o espelho offline saber o que sumiu. Cobertas: todas as tabelas de negócio com `id`, menos `person_tags`, `project_page_updates`, `organizations` e `profiles`. |
 | **`updated_at`** | Gatilho `private.set_updated_at` antes do `update`, em todas as tabelas menos `project_page_updates` (só acrescenta) e `deleted_rows`. Índice `(organization_id, updated_at)` para a sincronia (0028). |
-| **Gatilhos de guarda e o dono do banco** | Os gatilhos da 0036 em diante deixam passar quando não há usuário (`auth.uid()` nulo) — é migration ou painel, não chamada pela API. |
+| **Gatilhos de guarda e o dono do banco** | Os gatilhos da 0036 em diante deixam passar quando não há usuário (`auth.uid()` nulo) — é migration ou painel, não chamada pela API. **Exceção:** `private.guarda_do_robo` (0079) recusa a conversa alterada sem usuário: mexer nela por fora é desligar a guarda de propósito. |
 | **Estado não guardado** | Status de parcela, saldo da cobrança e contagens saem de conta, não de coluna (0033). |
 
 ### Funções auxiliares (`private`, não chamáveis pela API)
@@ -69,6 +71,8 @@ papel de quem grava — revogar derruba todo `insert` em `people` daquele papel.
 | `pessoas_da_busca(busca) → setof people` | A regra de busca de pessoa (0057, saída de `buscar_clientes` da 0050), sob a RLS de quem chama: nome ou e-mail por `ilike` com `\`, `%` e `_` escapados; sem letra nem "@", os dígitos contra o DDI (vazio vale 55) mais o telefone nacional, só para quem tem número. Chamada **uma vez** por consulta, com o termo calculado uma vez — a 0055 a tinha como predicado por linha (`casa_com_a_busca`), que o Postgres não embute: 70 ms contra 0,28 ms com 82 pessoas. Usada por `buscar_clientes` e `buscar_contatos_para_cliente`; `authenticated` executa. |
 | `erro_do_corpo_do_contrato(corpo jsonb) → text` | O corpo do contrato que chega da tela (0072): lista de nós (`jsonb_typeof = 'array'`, senão "O contrato veio num formato inválido.") e até 1 MB do texto do jsonb ("O contrato passou do tamanho máximo."); nulo se está certo. Usada pelas três funções do contrato; `authenticated` executa. |
 | `erro_do_contrato(negócio, resposta, pessoa_versao) → text` | Pode gerar (ou gerar de novo) o contrato com a ficha e a forma que a tela leu? (0072) Na ordem, a primeira frase: "Negócio não encontrado."; dono do negócio ou gestão ("Só o dono do negócio ou a gestão mexem no contrato."); negócio `open` ("O negócio está encerrado; reabra para mexer no contrato."); a ficha recebida — o link mais recente da pessoa com `submitted_at`, por `created_at`, cancelado ou não (a regra de `fichaRecebida`): não existe, "Falta a ficha de cadastro do cliente."; sem `reviewed_at`, "Há uma ficha recebida por conferir. Confira antes de gerar o contrato."; forma `confirmada` ("Falta a forma de pagamento confirmada."); a última resposta `confirmada` ou `confirmada_pela_equipe` da forma (`answered_at desc, created_at desc`) é `resposta` e `people.updated_at` é `pessoa_versao` — senão "A ficha ou a forma mudaram enquanto você olhava. Atualize a página.". Nulo se pode. Sob a RLS de quem chama; `authenticated` executa. |
+| `robo_de(dono) → boolean` | Quem chama é o robô que este dono autorizou em `claude_runner_grants`? (0079) Base das policies do robô nas conversas. `authenticated` executa. |
+| `tem_robo() → boolean` | Quem chama autorizou algum robô? Sem robô, a conversa ficaria na fila para sempre, então criar conversa exige um (0079). `authenticated` executa. |
 
 Funções de gatilho (ninguém chama direto): `set_updated_at`, `handle_new_user`
 (cria `profiles` quando nasce usuário), `people_guard_self_update`,
@@ -89,6 +93,7 @@ Funções de gatilho (ninguém chama direto): `set_updated_at`, `handle_new_user
 `forma_so_pelas_funcoes` (partes e parcelas), `payment_plan_responses_na_entrada`,
 `payment_plan_responses_nao_mudam` e `receivables_parte_so_pelo_ganho` (0058),
 `contract_versions_so_pelas_funcoes` e `contract_versions_nao_se_apaga` (0072),
+`guarda_do_robo` e `tocar_conversa` (0079, §2.8),
 `registration_forms_link_com_a_forma` e `opportunities_fecha_o_link_da_ficha` (0064; estas
 não abrem sem usuário: só com a marca `via_forma` ou na cascata — em
 `payment_plans_so_pelas_funcoes`, a cascata só anula `created_by`, para o usuário
@@ -188,6 +193,22 @@ cliente ganha leitura só no portal (Fase 6).
 |---|---|---|---|---|---|
 | `deleted_rows` | Lápides: o que foi apagado, para o espelho offline remover. | Da linha apagada. | Membros. | **Ninguém pela API**: só o gatilho `marcar_lapide`. | Chave `(tabela, id)`. Retenção de 90 dias: `private.limpar_lapides`, agendada no pg_cron como `limpar-lapides`, todo dia às 04:17 (0031). |
 
+### 2.8 Conversas com o Claude
+
+A aba Conversas do processo (spec 7.18). Quem responde é o **robô**: um
+usuário do Supabase Auth sem organização nenhuma, por isso a RLS das outras
+tabelas não lhe mostra nada. O único caminho dele é o vínculo em
+`claude_runner_grants` (dono → robô). Fora do espelho do aparelho e do
+manifesto; sem lápide (nada se apaga pela API). Nenhuma policy de `delete` e
+nenhuma `to anon`.
+
+| Tabela | Para que serve | Pai / organização vem de | Quem lê | Quem grava | Regras especiais |
+|---|---|---|---|---|---|
+| `claude_runner_grants` | "Este dono autoriza este robô a ler e responder as conversas dele." Revogar = apagar a linha ou bloquear o robô. | Sem organização (exceção, §1): `owner_id` e `runner_user_id`, os dois em `auth.users`, cascade. | O dono e o robô, cada um a sua. | **Ninguém pela API**: nasce à mão no painel (produção) ou por migration (0080/0081, teste). | Dono e robô diferentes. Hoje, uma linha de produção (o Renato → o robô de produção) e uma de teste (`teste-parceiro` → `teste-robo`). |
+| `claude_runner_status` | O sinal de vida do serviço: `last_seen_at` (a cada 30 s) e `version`. A tela mostra "Claude desligado" sem sinal há mais de 90 s. | Sem organização (exceção, §1). Uma linha por robô. | O robô e quem o autorizou. | O próprio robô, e só se tem algum vínculo. | — |
+| `conversations` | Uma conversa: título, `client_folder` (só o nome da pasta do cliente, nunca caminho), `claude_session_id` (o fio da conversa no Claude Code). | Do processo (FK composta, cascade). Dono em `user_id` (padrão `auth.uid()`). | O dono e o robô que ele autorizou. Mais ninguém, nem a gestão. | Criar: o dono, se é da gestão da organização do processo **e** tem robô (a policy de insert; a tela usa o `criar_conversa`, que grava a conversa e a primeira pergunta juntas). A gestão só se confere ao criar: quem deixa a gestão continua lendo e perguntando nas conversas que já tem, até o vínculo do robô sair. Alterar: o dono só a pasta; o robô só `claude_session_id`. | `client_folder` checado no banco: sem `/`, `\`, caractere de controle, `.` e `..`, espaço nas pontas ou vazio, até 200. `a_guarda_da_conversa` (`private.guarda_do_robo`, lista do que pode mudar: compara a linha inteira menos as colunas permitidas, então coluna nova nasce travada): "Da conversa, só a pasta do cliente se altera." (dono) e "O robô só altera o andamento da conversa." (robô e sem usuário). `updated_at` por gatilho. |
+| `conversation_messages` | Pergunta (`user`) e resposta (`assistant`): `text`, `status` (pending/running/done/error) e `error`. | Da conversa (FK composta, cascade). | O dono e o robô autorizado. | Inserir: o dono só pergunta (`user`, `pending`, sem erro); o robô só responde (`assistant`). Alterar: só o robô. | A pergunta exige texto; a resposta nasce vazia e cresce. `a_guarda_da_mensagem`: role, conversa e organização nunca mudam; da pergunta só o andamento, da resposta também o texto ("Mensagem enviada não se altera."). `c_tocar_conversa` (`private.tocar_conversa`, definer, depois do insert) sobe o `updated_at` da conversa, que o dono não poderia mudar. |
+
 ---
 
 ## 3. Funções chamáveis pelo app (RPC em `public`)
@@ -225,6 +246,7 @@ rodam numa transação só.
 | `compactar_pagina(página, snapshot, até, conteúdo)` | Grava o snapshot novo da página e apaga os pedaços já incluídos, ligando a marca `app.compactando` só nesta transação. | `authenticated` | invoker (era definer na 0024; virou invoker na 0025) |
 | `sync_manifesto()` | Para cada uma das 23 tabelas do espelho, conta linhas e o maior `updated_at` **sob a RLS de quem chama**; linha extra `deleted_rows` com a lápide mais antiga (nula se não há nenhuma, 0032). Lista atual: 0068 (com `organizations`, que passou a ser gravada pela fila; sem `products` e `opportunity_products` desde a 0054). | `authenticated` | invoker |
 | `set_default_stage_status(id)` | Troca o status de etapa padrão da organização em um passo (0010). | `authenticated` | invoker |
+| `criar_conversa(processo, pasta, título, texto) → uuid` | Grava a conversa e a primeira pergunta na mesma transação, com a organização do processo (que quem chama só lê pela RLS). Sem ela, uma recusa na segunda deixaria uma conversa vazia que ninguém apaga (0079). "Processo não encontrado." (P0002). | `authenticated` | invoker |
 
 As duas da ficha são as **únicas** `security definer` em `public` e as únicas
 executáveis por `anon` — exceção deliberada (`AGENTS.md`, "Uma porta para quem
@@ -302,12 +324,13 @@ Só um uso: a edição simultânea das Observações (0024).
 | `receivables`, `installments` | 0033, 0045 (quem tem cobrança é cliente), 0048 (sem anexo para apagar direto), 0058 (`payment_plan_part_id`, só pelo Ganho), 0063 (valores e cotação sem NaN) |
 | `installment_files` | 0048 |
 | `deleted_rows` | 0029, 0031 (limpeza), 0032 e 0033 (manifesto) |
+| `claude_runner_grants`, `claude_runner_status`, `conversations`, `conversation_messages` | 0079; o vínculo de teste em 0080 e 0081 (pelo e-mail de `auth.users`) |
 | Auxiliares de RLS | 0001 → 0003 (para `private`) → 0013 (versão atual); `current_user_is_root_owner` na 0036 |
 | Auxiliares de formato do contato | 0040; `telefone_nacional` 0042 (número americano com o 1 na frente) e 0043 (sem DDI, o 55 colado sai); `service_role` executa desde a 0043 |
-| RPCs | `swap_positions` 0014/0023/0026; `criar_processo` 0020/0051; `ganhar_negocio` 0052/0054/0059 e `reabrir_negocio` 0052; `buscar_encerradas` 0053; `compactar_pagina` 0024/0025; `sync_manifesto` 0030/0032/0033/0054/0068; `reordenar_irmaos` 0030; ficha 0035 (`salvar_cadastro` refeita na 0040); `contatos_parecidos` 0040; `criar_oportunidade` 0041/0054; `marcar_como_cliente` 0045/0054/0055/0070; `criar_cliente` 0055/0070 e `buscar_contatos_para_cliente` 0055/0057; `ajustar_data_do_ganho` 0056; `salvar_forma_de_pagamento`, `confirmar_forma_de_pagamento_pela_equipe` e `voltar_forma_para_rascunho` 0058/0064; `enviar_forma_de_pagamento` 0064/0067; `responder_forma_de_pagamento` 0065/0067; `enviar_ficha_de_cadastro` 0035/0064/0065; `abrir_ficha_de_cadastro` 0035/0065; `buscar_clientes` 0049/0050/0055/0057/0070; `gerar_contrato`, `editar_contrato`, `regerar_contrato` e `ultimo_dia_para_assinar` 0072; `set_default_stage_status` 0010 |
+| RPCs | `swap_positions` 0014/0023/0026; `criar_processo` 0020/0051; `ganhar_negocio` 0052/0054/0059 e `reabrir_negocio` 0052; `buscar_encerradas` 0053; `compactar_pagina` 0024/0025; `sync_manifesto` 0030/0032/0033/0054/0068; `reordenar_irmaos` 0030; ficha 0035 (`salvar_cadastro` refeita na 0040); `contatos_parecidos` 0040; `criar_oportunidade` 0041/0054; `marcar_como_cliente` 0045/0054/0055/0070; `criar_cliente` 0055/0070 e `buscar_contatos_para_cliente` 0055/0057; `ajustar_data_do_ganho` 0056; `salvar_forma_de_pagamento`, `confirmar_forma_de_pagamento_pela_equipe` e `voltar_forma_para_rascunho` 0058/0064; `enviar_forma_de_pagamento` 0064/0067; `responder_forma_de_pagamento` 0065/0067; `enviar_ficha_de_cadastro` 0035/0064/0065; `abrir_ficha_de_cadastro` 0035/0065; `buscar_clientes` 0049/0050/0055/0057/0070; `gerar_contrato`, `editar_contrato`, `regerar_contrato` e `ultimo_dia_para_assinar` 0072; `criar_conversa` 0079; `set_default_stage_status` 0010 |
 | Storage | `documentos` 0020; `observacoes` 0024; `pessoas` 0047; `financeiro` 0048 |
 | Tempo real | 0024 |
-| Dados de teste | 0015, 0021 (organização `parceiro-teste`, `is_test` desde 0036), 0039 (`teste-staff`, staff da `parceiro-teste`), 0069 (`executora-teste`, e a `teste-executora` como `admin` dela e `staff` da `parceiro-teste`) |
+| Dados de teste | 0015, 0021 (organização `parceiro-teste`, `is_test` desde 0036), 0039 (`teste-staff`, staff da `parceiro-teste`), 0069 (`executora-teste`, e a `teste-executora` como `admin` dela e `staff` da `parceiro-teste`), 0080 e 0081 (`teste-robo`, o robô de teste, sem organização, autorizado pela `teste-parceiro`) |
 
 ---
 

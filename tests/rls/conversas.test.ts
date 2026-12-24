@@ -274,6 +274,23 @@ describe("conversas com o Claude", () => {
       expect(error).not.toBeNull();
     });
 
+    // Quem tem robô, mas não é da gestão da organização do processo: só a
+    // `current_user_manages` da policy segura. A chave estrangeira não olha a
+    // RLS, então o processo da outra organização seria aceito sem ela.
+    it("o dono, com robô, não cria conversa direto num processo de outra organização", async () => {
+      const { data, error } = await parceiro
+        .from("conversations")
+        .insert({
+          organization_id: orgExecutora,
+          project_id: processoExecutoraId,
+          title: "Fora da gestão",
+          client_folder: "Fulano de Tal",
+        })
+        .select("id");
+      expect(error).not.toBeNull();
+      expect(data).toBeNull();
+    });
+
     it("staff e colaborador não veem", async () => {
       for (const quem of [staff, colaborador]) {
         expect(await conversa(quem)).toBeNull();

@@ -52,6 +52,23 @@ de verdade está provado em `PROVAS.md`.
 - **No `SIGTERM`**, para de pegar perguntas e espera a atual até 25 s. O que
   ficar no meio vira "Resposta interrompida" na próxima partida.
 
+## Cuidado com a `_Claude` no OneDrive
+
+O sincronizador (`~/.local/share/clientes-duli/sincronizar.sh`, fora deste
+repositório) faz, a cada rodada: traz as `_Claude` do OneDrive para a VPS e
+sobe as da VPS para o OneDrive, as duas com `rclone copy --update` (vence o
+arquivo mais novo, e nada se apaga); depois traz todo o resto do OneDrive,
+sem a `_Claude`. Por isso:
+
+- **Editar um arquivo da `_Claude` pelo OneDrive funciona**, e a edição chega
+  à VPS na rodada seguinte (até 10 min). O risco é o mesmo arquivo mudar dos
+  dois lados na mesma rodada: o mais novo vence, e a outra edição se perde.
+  Não edite pelo OneDrive enquanto o Claude estiver respondendo naquele cliente.
+- **Um arquivo apagado na `_Claude` pelo OneDrive volta**, porque a cópia da
+  VPS sobe de novo. Para apagar, peça ao Claude na conversa.
+- Os arquivos **fora** da `_Claude` nunca sobem: o que vale é o OneDrive, e a
+  mudança chega ao espelho em até 10 min.
+
 ## Instalar (uma vez, na VPS)
 
 ```sh

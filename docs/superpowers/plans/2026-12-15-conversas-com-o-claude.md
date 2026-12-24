@@ -427,14 +427,14 @@ Responde, com o SDK de verdade nesta VPS, o que o plano supõe. É prova, não c
 
 Passos do Renato, guiados. Nenhum segredo passa pelo repositório nem por esta conversa.
 
-- [ ] No Supabase: criar o usuário do robô de produção (Auth, Auto Confirm) e, no SQL Editor, `insert into claude_runner_grants (owner_id, runner_user_id)` com o id do Renato e o do robô.
-- [ ] Na VPS:
+- [x] No Supabase: criar o usuário do robô de produção (Auth, Auto Confirm) e, no SQL Editor, `insert into claude_runner_grants (owner_id, runner_user_id)` com o id do Renato e o do robô.
+- [x] Na VPS:
   - clonar o repositório em `~/servicos/dulihub`;
   - criar o arquivo de ambiente da D14 com `chmod 600` (o Renato digita a senha do robô no terminal, não aqui);
   - pôr `"cleanupPeriodDays": 3650` em `~/.claude/settings.json` (D17), sem `permissions.allow` nem `defaultMode` ali;
   - instalar a unidade e `systemctl --user enable --now dulihub-conversas`.
-- [ ] Publicar versão nova é à mão: `git pull` em `~/servicos/dulihub` e `systemctl --user restart dulihub-conversas`. Fica no `runner/README.md`.
-- [ ] **Critério de aceite**, pelo celular e com o PC desligado:
+- [x] Publicar versão nova é à mão: `git pull` em `~/servicos/dulihub` e `systemctl --user restart dulihub-conversas`. Fica no `runner/README.md`.
+- [ ] **Critério de aceite**, pelo celular e com o PC desligado: *(22 a 24/dez: "Claude ligado", conversa nova, resposta aos poucos e formatada conferidos pelo Renato; faltam o teste pelo celular com o PC desligado, o arquivo em `_Claude` no OneDrive e a memória no dia seguinte)*
   - abrir um processo de NIW e ver "Claude ligado";
   - criar uma nova conversa com a pasta do cliente;
   - perguntar "quais evidências temos para o prong I?" e ver a resposta chegar aos poucos;
@@ -447,24 +447,24 @@ Passos do Renato, guiados. Nenhum segredo passa pelo repositório nem por esta c
 
 ### Task 7: Documentação e revisão
 
-- [ ] `docs/spec.md`:
+- [x] `docs/spec.md`:
   - §7.18, Conversas com o Claude: requisitos com ID, P0/P1 e critério de aceite;
   - §12.1: o serviço `dulihub-conversas`, o espelho e o sincronizador;
   - §12.2: o robô fala com o Supabase só pela RLS;
   - §12.5: Claude Code e OneDrive como sistemas de fora;
   - §12.7 e §12.8: publicação à mão e o que fazer se o serviço cair.
-- [ ] `docs/banco.md`: as quatro tabelas, as funções `private.*`, os gatilhos e as policies.
-- [ ] `AGENTS.md`:
+- [x] `docs/banco.md`: as quatro tabelas, as funções `private.*`, os gatilhos e as policies.
+- [x] `AGENTS.md`:
   - exceção ao offline (a aba Conversas precisa de internet);
   - tabelas sem `organization_id` (`claude_runner_*`);
   - o robô como único usuário fora de organização;
   - arquivo de cliente nesta VPS (o espelho inteiro, protegido pelo disco da VPS e pela cerca do `canUseTool`);
   - `runner/` fora da montagem do app.
-- [ ] Spec de desenho, linha da LGPD: os arquivos de clientes ficam nesta VPS **de forma permanente**, num espelho de todas as pastas. As conversas e as cópias de arquivo que o Claude Code guarda ficam em `~/.claude` por 10 anos (D17).
-- [ ] `runner/README.md`: não editar arquivos de `_Claude` pelo OneDrive enquanto o Claude estiver respondendo naquele cliente. Um arquivo apagado lá dentro pelo OneDrive volta, porque a cópia local sobe de novo. Para apagar, peça ao Claude.
-- [ ] `docs/plano.md`: o que está no ar.
-- [ ] `superpowers:requesting-code-review` sobre o intervalo de commits, com a spec de desenho como requisito. Crítico e Importante corrigidos; achado recusado registrado com o motivo.
-- [ ] Commit: `docs(conversas): spec, banco, AGENTS e plano`.
+- [x] Spec de desenho, linha da LGPD: os arquivos de clientes ficam nesta VPS **de forma permanente**, num espelho de todas as pastas. As conversas e as cópias de arquivo que o Claude Code guarda ficam em `~/.claude` por 10 anos (D17).
+- [x] `runner/README.md`: não editar arquivos de `_Claude` pelo OneDrive enquanto o Claude estiver respondendo naquele cliente. Um arquivo apagado lá dentro pelo OneDrive volta, porque a cópia local sobe de novo. Para apagar, peça ao Claude.
+- [x] `docs/plano.md`: o que está no ar.
+- [x] `superpowers:requesting-code-review` sobre o intervalo de commits, com a spec de desenho como requisito. Crítico e Importante corrigidos; achado recusado registrado com o motivo.
+- [x] Commit: `docs(conversas): spec, banco, AGENTS e plano`.
 
 ---
 
@@ -529,3 +529,24 @@ Revisor novo, sem ver a primeira revisão como ponto de partida. Ele testou o si
 **Fora do escopo:** o revisor deixou para a T0 confirmar duas coisas que as definições de tipo não mostram:
 - se o comando `!` das skills roda sem `Bash`;
 - se as sessões do SDK fazem a limpeza na partida.
+
+---
+
+## Revisão final de 24/dez/2026 (T7)
+
+Sobre `f755036..dd30dce`, só os caminhos da Conversas, com a spec de desenho
+e este plano como requisito. Nenhum Crítico.
+
+| # | Achado | O que foi feito |
+|---|---|---|
+| I1 | Pergunta podia ficar `running` para sempre (falha depois da reserva, ou na gravação final), contra a D15 | Corrigido, com teste: a reserva desfaz para `error` se a conversa não lê; depois de cada pergunta, o laço fecha o que ficou `running` naquela conversa |
+| I2 | O README do serviço dizia que a `_Claude` nunca desce do OneDrive; o sincronizador traz, com `--update` | Corrigido: o README descreve as três etapas do sincronizador |
+| M3 | AGENTS dizia que o runner não importa nada de `src/`; ele importa os tipos do banco | Corrigido no AGENTS |
+| M4 | Nenhum teste vermelho para a `current_user_manages` do insert de conversa | Teste RLS novo: o dono, com robô, não cria conversa direto num processo de outra organização |
+| M5 | A gestão só se confere ao criar a conversa | Registrado em `docs/banco.md` §2.8; quem corta o acesso é o vínculo do robô |
+| M6 | A tela não diz qual pasta foi usada no achado tolerante | O `journalctl` diz; mostrar na tela fica em `docs/plano.md` |
+| M7 | Fechar a pergunta falhando reescrevia a resposta `done` como erro | Corrigido, com teste |
+| M8 | banco.md dizia que a conversa só nasce pelo `criar_conversa` | Corrigido: a policy de insert permite, a tela usa a função |
+| M9 | `..` dentro de chaves passava pela cerca do `Glob` | Corrigido, com teste (`**/*.{pdf,docx}` continua valendo) |
+| M10 | O script do sincronizador e as unidades não estão no repositório | Recusado por ora: registrado em `docs/plano.md` como pendência |
+

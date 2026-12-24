@@ -87,14 +87,32 @@ export function criarBanco(c: Cliente, uid: string, agora: () => Date = () => ne
       );
       if (!reservada) return null;
 
-      const conversa = conferirLinha(
+      // Reservada, ela não volta a `pending` (D15): se a conversa não lê, a
+      // pergunta vira `error` aqui mesmo, para não ficar "Respondendo…".
+      let conversa;
+      try {
+        conversa = conferirLinha(
+          await c
+            .from("conversations")
+            .select("client_folder, claude_session_id")
+            .eq("id", reservada.conversation_id)
+            .single(),
+          "a conversa",
+        );
+      } catch (e) {
+        const motivo = e instanceof Error ? e.message : String(e);
         await c
-          .from("conversations")
-          .select("client_folder, claude_session_id")
-          .eq("id", reservada.conversation_id)
-          .single(),
-        "a conversa",
-      );
+          .from("conversation_messages")
+          .update({ status: "error", error: `Falha no serviço: ${motivo}` })
+          .eq("id", reservada.id)
+          .eq("status", "running")
+          .select("id")
+          .then(
+            () => undefined,
+            () => undefined,
+          );
+        throw e;
+      }
       return {
         id: reservada.id,
         conversaId: reservada.conversation_id,
@@ -110,22 +128,24 @@ export function criarBanco(c: Cliente, uid: string, agora: () => Date = () => ne
      * `error` com "Resposta interrompida — envie de novo.", e o texto parcial
      * fica. A frase vai na resposta; na pergunta, só quando ela não chegou a
      * ter resposta, para não aparecer duas vezes na tela.
+     *
+     * Com a conversa, vale só para ela: o laço chama assim depois de cada
+     * pergunta, para o que a gravação final não conseguiu fechar não ficar
+     * "Respondendo…" até o próximo reinício (D15).
      */
-    async marcarInterrompidas(): Promise<void> {
-      const respostas = conferir(
-        await c
-          .from("conversation_messages")
-          .update({ status: "error", error: INTERROMPIDA })
-          .eq("role", "assistant")
-          .eq("status", "running")
-          .select("conversation_id"),
-      );
+    async marcarInterrompidas(conversaId?: string): Promise<void> {
+      let ateAgora = c
+        .from("conversation_messages")
+        .update({ status: "error", error: INTERROMPIDA })
+        .eq("role", "assistant")
+        .eq("status", "running");
+      if (conversaId) ateAgora = ateAgora.eq("conversation_id", conversaId);
+      const respostas = conferir(await ateAgora.select("conversation_id"));
       const comResposta = new Set((respostas ?? []).map((r) => r.conversation_id));
 
-      const perguntas =
-        conferir(
-          await c.from("conversation_messages").select("id, conversation_id").eq("role", "user").eq("status", "running"),
-        ) ?? [];
+      let presas = c.from("conversation_messages").select("id, conversation_id").eq("role", "user").eq("status", "running");
+      if (conversaId) presas = presas.eq("conversation_id", conversaId);
+      const perguntas = conferir(await presas) ?? [];
       const ids = (comResposta_: boolean) =>
         perguntas.filter((p) => comResposta.has(p.conversation_id) === comResposta_).map((p) => p.id);
 

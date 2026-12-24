@@ -82,6 +82,40 @@ describe("reservarProxima (D15)", () => {
   });
 });
 
+describe("reservarProxima: falha depois da reserva (D15)", () => {
+  it("a conversa não lê → a pergunta reservada vira error, e o erro sobe", async () => {
+    const { cliente, consultas } = clienteFalso((c) => {
+      if (c.tabela === "conversations") return { data: null, error: { message: "rede caiu" } };
+      if (ehUpdate(c) && payload(c, "update").status === "error") return { data: [{ id: "m1" }], error: null };
+      if (ehUpdate(c)) return { data: { id: "m1", conversation_id: "c1", organization_id: "o1", text: "oi" }, error: null };
+      return { data: { id: "m1" }, error: null };
+    });
+
+    await expect(criarBanco(cliente, "robo").reservarProxima()).rejects.toThrow("rede caiu");
+
+    const desfeita = consultas.filter(ehUpdate).find((u) => payload(u, "update").status === "error")!;
+    expect(desfeita).toBeDefined();
+    expect(Object.keys(payload(desfeita, "update")).sort()).toEqual(["error", "status"]);
+    expect(tem(desfeita, "eq")).toContainEqual(["eq", "id", "m1"]);
+    expect(tem(desfeita, "eq")).toContainEqual(["eq", "status", "running"]);
+  });
+});
+
+describe("marcarInterrompidas de uma conversa só", () => {
+  it("com a conversa, as duas consultas e as atualizações ficam nela", async () => {
+    const { cliente, consultas } = clienteFalso((c) => {
+      const role = tem(c, "eq").find(([, k]) => k === "role")?.[2];
+      if (role === "assistant") return { data: [], error: null };
+      return { data: [{ id: "u1", conversation_id: "c1" }], error: null };
+    });
+
+    await criarBanco(cliente, "robo").marcarInterrompidas("c1");
+
+    const leituras = consultas.filter((c) => !tem(c, "in").length);
+    for (const c of leituras) expect(tem(c, "eq")).toContainEqual(["eq", "conversation_id", "c1"]);
+  });
+});
+
 describe("marcarInterrompidas", () => {
   it("running vira error com a frase, sem tocar no texto; a pergunta só leva a frase se não tem resposta", async () => {
     const { cliente, consultas } = clienteFalso((c) => {
