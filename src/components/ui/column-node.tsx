@@ -105,7 +105,11 @@ const ColumnDragHandle = React.memo(function ColumnDragHandle() {
     <TooltipProvider>
       <Tooltip>
         <TooltipTrigger asChild>
-          <Button variant="ghost" className="!px-1 h-5">
+          <Button
+            variant="ghost"
+            className="!px-1 h-5"
+            aria-label="Arraste para mover a coluna"
+          >
             <GripHorizontal
               className="text-muted-foreground"
               onClick={(event) => {
@@ -185,6 +189,7 @@ function ColumnFloatingToolbar({ children }: React.PropsWithChildren) {
         <div className="box-content flex h-8 items-center">
           <Button
             variant="ghost"
+            aria-label="Duas colunas iguais"
             className="size-8"
             onClick={() => onColumnChange(['50%', '50%'])}
           >
@@ -192,6 +197,7 @@ function ColumnFloatingToolbar({ children }: React.PropsWithChildren) {
           </Button>
           <Button
             variant="ghost"
+            aria-label="Três colunas iguais"
             className="size-8"
             onClick={() => onColumnChange(['33%', '33%', '33%'])}
           >
@@ -199,6 +205,7 @@ function ColumnFloatingToolbar({ children }: React.PropsWithChildren) {
           </Button>
           <Button
             variant="ghost"
+            aria-label="Duas colunas, a esquerda maior"
             className="size-8"
             onClick={() => onColumnChange(['70%', '30%'])}
           >
@@ -206,6 +213,7 @@ function ColumnFloatingToolbar({ children }: React.PropsWithChildren) {
           </Button>
           <Button
             variant="ghost"
+            aria-label="Duas colunas, a direita maior"
             className="size-8"
             onClick={() => onColumnChange(['30%', '70%'])}
           >
@@ -213,6 +221,7 @@ function ColumnFloatingToolbar({ children }: React.PropsWithChildren) {
           </Button>
           <Button
             variant="ghost"
+            aria-label="Três colunas, a do meio maior"
             className="size-8"
             onClick={() => onColumnChange(['25%', '50%', '25%'])}
           >
@@ -220,7 +229,12 @@ function ColumnFloatingToolbar({ children }: React.PropsWithChildren) {
           </Button>
 
           <Separator orientation="vertical" className="mx-1 h-6" />
-          <Button variant="ghost" className="size-8" {...buttonProps}>
+          <Button
+            variant="ghost"
+            className="size-8"
+            aria-label="Excluir colunas"
+            {...buttonProps}
+          >
             <Trash2Icon />
           </Button>
         </div>

@@ -367,6 +367,7 @@ const DragHandle = React.memo(function DragHandle({
             resetPreview();
           }}
           data-plate-prevent-deselect
+          aria-label="Arraste para mover"
           role="button"
         >
           <GripVertical className="text-muted-foreground" />

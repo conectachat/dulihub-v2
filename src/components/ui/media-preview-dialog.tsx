@@ -14,14 +14,14 @@ import { useEditorRef } from 'platejs/react';
 
 import { cn } from '@/lib/utils';
 
-const buttonVariants = cva('rounded bg-[rgba(0,0,0,0.5)] px-1', {
+const buttonVariants = cva('rounded bg-foreground/50 px-1', {
   defaultVariants: {
     variant: 'default',
   },
   variants: {
     variant: {
-      default: 'text-white',
-      disabled: 'cursor-not-allowed text-gray-400',
+      default: 'text-background',
+      disabled: 'cursor-not-allowed text-background/50',
     },
   },
 });
@@ -72,8 +72,8 @@ export function MediaPreviewDialog() {
       onContextMenu={(e) => e.stopPropagation()}
       {...maskLayerProps}
     >
-      <div className="absolute inset-0 size-full bg-black opacity-30" />
-      <div className="absolute inset-0 size-full bg-black opacity-30" />
+      <div className="absolute inset-0 size-full bg-foreground opacity-30" />
+      <div className="absolute inset-0 size-full bg-foreground opacity-30" />
       <div className="absolute inset-0 flex items-center justify-center">
         <div className="relative flex max-h-screen w-full items-center">
           <PreviewImage
@@ -82,11 +82,12 @@ export function MediaPreviewDialog() {
             )}
           />
           <div
-            className="-translate-x-1/2 absolute bottom-0 left-1/2 z-40 flex w-fit justify-center gap-4 p-2 text-center text-white"
+            className="-translate-x-1/2 absolute bottom-0 left-1/2 z-40 flex w-fit justify-center gap-4 p-2 text-center text-background"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex gap-1">
               <button
+                aria-label="Imagem anterior"
                 {...prevProps}
                 className={cn(
                   buttonVariants({
@@ -99,6 +100,7 @@ export function MediaPreviewDialog() {
               </button>
               {(currentUrlIndex ?? 0) + 1}
               <button
+                aria-label="Próxima imagem"
                 {...nextProps}
                 className={cn(
                   buttonVariants({
@@ -117,6 +119,7 @@ export function MediaPreviewDialog() {
                     variant: zoomOutDisabled ? 'disabled' : 'default',
                   })
                 )}
+                aria-label="Diminuir"
                 {...zommOutProps}
                 type="button"
               >
@@ -125,7 +128,7 @@ export function MediaPreviewDialog() {
               <div className="mx-px">
                 {isEditingScale ? (
                   <>
-                    <ScaleInput className="w-10 rounded px-1 text-slate-500 outline" />{' '}
+                    <ScaleInput className="w-10 rounded px-1 text-muted-foreground outline" />{' '}
                     <span>%</span>
                   </>
                 ) : (
@@ -138,6 +141,7 @@ export function MediaPreviewDialog() {
                     variant: zoomInDisabled ? 'disabled' : 'default',
                   })
                 )}
+                aria-label="Aumentar"
                 {...zoomInProps}
                 type="button"
               >
@@ -158,7 +162,8 @@ export function MediaPreviewDialog() {
               <Download className="size-4" />
             </button>
             <button
-              {...closeProps}
+              aria-label="Fechar"
+                {...closeProps}
               className={cn(buttonVariants())}
               type="button"
             >

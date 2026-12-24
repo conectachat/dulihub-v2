@@ -136,6 +136,7 @@ export function TurnIntoToolbarButton(props: DropdownMenuProps) {
           className="min-w-[125px]"
           pressed={open}
           tooltip="Transformar em"
+          aria-label={`Transformar em: ${selectedItem.label}`}
           isDropdown
         >
           {selectedItem.label}
