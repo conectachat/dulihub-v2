@@ -8,7 +8,6 @@ import { insertDate } from '@platejs/date';
 import { insertFootnote } from '@platejs/footnote';
 import { toggleColumnGroup } from '@platejs/layout';
 import { triggerFloatingLink } from '@platejs/link/react';
-import { insertMedia } from '@platejs/media';
 import { TablePlugin } from '@platejs/table/react';
 import {
   type NodeEntry,
@@ -82,8 +81,6 @@ const criarBloco = (editor: PlateEditor, type: string, recuo: number): TElement 
 const inserirPeloPlugin: Record<string, (editor: PlateEditor, at: Path) => void> = {
   [KEYS.callout]: (editor, at) => insertCallout(editor, { at }),
   [KEYS.codeDrawing]: (editor, at) => insertCodeDrawing(editor, {}, { at }),
-  [KEYS.mediaEmbed]: (editor, at) =>
-    void insertMedia(editor, { at, type: KEYS.mediaEmbed }),
 };
 
 /**

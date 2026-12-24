@@ -220,6 +220,17 @@ describe("editor das Observações", () => {
     expect(await blocosNoBanco()).toEqual([""]);
   }, 60_000);
 
+  it("abrir a página vazia não é editar: não muda autor nem data", async () => {
+    mundoAtual.pages[0].updated_by = null;
+    montar();
+    await apareceu();
+    await waitFor(() => expect(mundoAtual.updates.length).toBeGreaterThan(0), PRAZO);
+    await esperar(2_500);
+    cleanup();
+    await esperar(50);
+    expect(mundoAtual.pages[0]).toMatchObject({ updated_by: null, content: null });
+  }, 60_000);
+
   it("duas pessoas abrindo a página vazia juntas criam um parágrafo só", async () => {
     montar();
     montar();

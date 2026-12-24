@@ -363,7 +363,7 @@ Dúvidas que bloqueiam este módulo estão em §10 (Q1, Q2, Q4 e Q14; a Q3 foi d
 | PRO-1 | Criar processo do tipo de visto: etapas e pastas copiadas | P0 | ✅ |
 | PRO-2 | Etapas com status, data prevista e de conclusão, sub-etapas; progresso em % | P0 | ✅ |
 | PRO-3 | Documentos: pastas, envio, ver, aprovar, recusar com motivo, resolver | P0 | 🟡 — excluir pasta apaga os arquivos antes (I9) |
-| PRO-4 | Observações em editor colaborativo: **o que se digita não se perde nem muda sozinho; "Salvo" só aparece quando está salvo; quem conhece o Notion usa os blocos sem travar.** Critério de aceite abaixo *(24/dez)* | P0 | 🟡 — correção geral publicada (24/dez), com a 0082; falta o teste com duas pessoas |
+| PRO-4 | Observações em editor colaborativo: **o que se digita não se perde nem muda sozinho; "Salvo" só aparece quando está salvo; quem conhece o Notion usa os blocos sem travar.** Critério de aceite abaixo *(24/dez)* | P0 | ✅ — correção geral publicada (24/dez), com a 0082; teste com duas pessoas feito |
 | PRO-5 | Campos do USCIS: recibo, priority date, RFE recebida, prazo, resposta enviada, decisão | P0 | ✅ |
 | PRO-6 | Busca (cliente ou título) e filtro de status na lista de processos. Critério de aceite abaixo *(23/dez)* | P1 | ✅ |
 | PRO-7 | Responsável por etapa | P1 | ⬜ |

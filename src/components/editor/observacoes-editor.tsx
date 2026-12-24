@@ -25,7 +25,7 @@ import { Editor, EditorContainer } from '@/components/ui/editor';
 import { EquipeParaMencionar } from '@/components/ui/mention-node';
 import { RemoteCursorOverlay } from '@/components/ui/remote-cursor-overlay';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { ProvedorSupabase } from '@/features/pages/provedor-supabase';
+import { ProvedorSupabase, SEMENTE } from '@/features/pages/provedor-supabase';
 import type { Estado } from '@/features/pages/sincronia';
 import { DestinoDoUpload } from '@/hooks/use-upload-file';
 
@@ -38,10 +38,10 @@ import { DestinoDoUpload } from '@/hooks/use-upload-file';
  */
 async function semear(doc: Y.Doc, paginaId: string, valor: Parameters<typeof slateToDeterministicYjsState>[1]) {
   const vazia = () => doc.get('content', Y.XmlText).length === 0;
-  if (vazia()) Y.applyUpdate(doc, await slateToDeterministicYjsState(paginaId, valor));
+  if (vazia()) Y.applyUpdate(doc, await slateToDeterministicYjsState(paginaId, valor), SEMENTE);
   if (vazia()) {
     const nova = `${paginaId}:${crypto.randomUUID()}`;
-    Y.applyUpdate(doc, await slateToDeterministicYjsState(nova, valor));
+    Y.applyUpdate(doc, await slateToDeterministicYjsState(nova, valor), SEMENTE);
   }
 }
 

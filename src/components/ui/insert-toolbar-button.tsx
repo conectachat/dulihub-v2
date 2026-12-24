@@ -10,7 +10,6 @@ import {
   Code2,
   Columns3Icon,
   FileCodeIcon,
-  FilmIcon,
   Heading1Icon,
   Heading2Icon,
   Heading3Icon,
@@ -146,11 +145,6 @@ const groups: Group[] = [
         icon: <ImageIcon />,
         label: 'Imagem',
         value: KEYS.img,
-      },
-      {
-        icon: <FilmIcon />,
-        label: 'Incorporar',
-        value: KEYS.mediaEmbed,
       },
     ].map((item) => ({
       ...item,

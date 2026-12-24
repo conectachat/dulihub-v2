@@ -289,17 +289,22 @@ ou código; soltar, colar e Ctrl+Enter no meio de um toggle (T2); pedaço
 ilegível no aparelho que impedia abrir; convite "Toggle vazio" em toggle com
 conteúdo depois de mover um bloco para cima dele.
 
-Registrados, sem correção agora:
+O teste com duas pessoas no banco real foi feito pelo Renato em 24/12, depois
+de publicado, e passou.
 
-- Recusa definitiva com a página aberta tenta de novo a cada 3 s; erro
-  permanente que não é de acesso também, sem dizer o motivo.
-- Pedaço de id menor pode demorar a aparecer para quem já está com a página
-  aberta; recarregar resolve.
-- Página nunca aberta conta como "Editado por" quem a abriu primeiro.
-- Backspace no começo do título de um toggle com conteúdo, logo abaixo de um
-  toggle aberto, passa o conteúdo para o de cima. Nada se perde; Ctrl+Z desfaz.
-- Enter no começo do título de um toggle fechado deixa o texto do título
-  abaixo, sem o conteúdo (comportamento do Plate).
-- Vídeo incorporado em `insertBlock` está errado, mas nenhuma tela o oferece.
-- `code-block-node.tsx` mantém hex: são as cores do realce de sintaxe, exceção
-  à regra de cor por token.
+## Pendências da revisão, resolvidas depois
+
+- **Recusa definitiva com a página aberta** (acesso perdido, conta trocada): a
+  tela diz que não está salvando e para de prometer nova tentativa; confere de
+  novo a cada 15 s, caso o acesso volte. Falha comum espera cada vez mais entre
+  as tentativas, até 30 s, e o motivo vai para o console.
+- **Pedaço de id menor que aparece depois:** cada conferência relê os últimos 20
+  pedaços da página e aplica só os que ainda não tinha.
+- **Abrir página vazia não é editar:** o parágrafo criado ao abrir não muda
+  autor nem data.
+- **Backspace no começo do título** de um toggle com conteúdo, logo abaixo de
+  outro toggle: o cursor sobe, e nada muda de dono.
+- **Enter no começo do título** de um toggle com conteúdo: a linha nova entra
+  acima dele.
+- **Vídeo incorporado** saiu de `insertBlock`: nenhuma tela o oferecia.
+- **Cores do realce de sintaxe:** exceção registrada no AGENTS.md.

@@ -136,8 +136,18 @@ export function apagarAntes(editor: PlateEditor): boolean {
   if (i === 0 || !editor.api.isStart(ponto, [i])) return false;
   if (tirarMarcador(editor, i)) return true;
 
-  const fechados = fechadosEmVoltaDe(editor, i - 1);
   const bloco = raizDe(editor)[i];
+  const fechados = fechadosEmVoltaDe(editor, i - 1);
+  // Juntar o título com uma linha de outro toggle daria a ele o conteúdo deste.
+  if (
+    fechados.length === 0 &&
+    ehToggle(bloco) &&
+    fimDoToggle(editor, i) > i &&
+    togglesDe(editor, i - 1).length > 0
+  ) {
+    editor.tf.select([i - 1], { edge: 'end' });
+    return true;
+  }
   if (fechados.length === 0 || idsEscondidos(editor).has(bloco.id as string)) return false;
 
   if (bloco[KEYS.listType]) {
@@ -187,7 +197,17 @@ export function quebrarLinha(editor: PlateEditor): boolean {
   if (!ponto || !editor.api.isCollapsed() || ponto.path.length !== 2) return false;
   const i = ponto.path[0];
   const bloco = raizDe(editor)[i];
-  if (!editor.api.isEmpty(bloco)) return false;
+  if (!editor.api.isEmpty(bloco)) {
+    // No começo do título, a linha nova é acima: dividir o título deixaria o
+    // conteúdo com a metade vazia.
+    const noComeco = ehToggle(bloco) && editor.api.isStart(ponto, [i]);
+    if (!noComeco || fimDoToggle(editor, i) === i) return false;
+    editor.tf.insertNodes(
+      editor.api.create.block({ type: KEYS.p, [KEYS.indent]: bloco[KEYS.indent] }),
+      { at: [i] }
+    );
+    return true;
+  }
   if (bloco[KEYS.listType]) return tirarMarcador(editor, i);
 
   if (ehToggle(bloco)) {

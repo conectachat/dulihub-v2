@@ -75,7 +75,7 @@ Decisões da fase:
 | Barra de progresso mede o quê? | **Etapas concluídas ÷ todas as etapas** (principal e sub-etapa valem 1 cada, como no app antigo), arredondando para baixo. Mudou em 3/out: antes media pastas obrigatórias resolvidas, sem rótulo, e quem concluía etapa via a barra parada. As pastas resolvidas seguem contadas na aba Documentos |
 | Etapa: data prevista | Nasce vazia; conclusão automática ao concluir, e corrigível |
 | Observações | Plate (grátis, a cara do app) + sincronização própria pelo Supabase — o texto não sai do banco da Duli |
-| Observações, correção geral (24/dez) | Salvamento, banco (0082), editor e ajustes menores prontos no código; desenho em `docs/superpowers/specs/2026-12-24-observacoes-correcao-geral-design.md`. A 0082 está aplicada e o app publicado (24/dez). Falta o teste com duas pessoas no banco real; depois, todos recarregam as abas |
+| Observações, correção geral (24/dez) | Salvamento, banco (0082), editor e ajustes menores prontos no código; desenho em `docs/superpowers/specs/2026-12-24-observacoes-correcao-geral-design.md`. A 0082 está aplicada e o app publicado (24/dez). Teste com duas pessoas no banco real feito; depois, todos recarregam as abas |
 
 Falta, se o Renato pedir: aba **Lista de Evidências** (mesmo editor das
 Observações, rápido) e **Tarefas** (prevista para a Fase 4). Na Observações,
