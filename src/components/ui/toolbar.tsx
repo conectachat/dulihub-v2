@@ -317,7 +317,13 @@ function withTooltip<T extends React.ElementType>(Component: T) {
       setMounted(true);
     }, []);
 
-    const component = <Component {...(props as React.ComponentProps<T>)} />;
+    // Botão só de ícone: o nome dele é o da dica.
+    const nome = typeof tooltip === 'string' ? tooltip : undefined;
+    const component = (
+      <Component
+        {...({ 'aria-label': nome, ...props } as React.ComponentProps<T>)}
+      />
+    );
 
     if (tooltip && mounted) {
       return (

@@ -85,7 +85,7 @@ export async function salvarModeloDoContrato(
     if (frase) frases[metodo] = frase;
   }
   const campos = {
-    body: modelo.corpo as unknown as Json,
+    body: modelo.corpo as unknown as NonNullable<Json>,
     signer_name: modelo.assinante.nome.trim() || null,
     signer_title: modelo.assinante.cargo.trim() || null,
     signer_email: modelo.assinante.email.trim() || null,

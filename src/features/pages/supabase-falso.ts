@@ -16,15 +16,27 @@ export type Mundo = {
   canais: Map<string, Set<CanalFalso>>;
   /** Mensagens seguradas até `entregar()` — o teste decide quando chegam. */
   fila: { de: CanalFalso; topico: string; event: string; payload: unknown }[];
+  /** O teto do PostgREST: nenhuma leitura devolve mais que isto. */
+  teto: number;
+  /** Quantas das próximas leituras de pedaços falham. */
+  falhasDeLeitura: number;
+  /** Quanto cada leitura de pedaços demora, em ms. */
+  atraso: number;
+  /** De quem é a sessão. `null` é ninguém. */
+  usuario: string | null;
 };
 
 export function novoMundo(paginaId: string): Mundo {
   return {
-    pages: [{ id: paginaId, snapshot: null, content: null }],
+    pages: [{ id: paginaId, snapshot: null, snapshot_version: 0, content: null }],
     updates: [],
     proximoId: 1,
     canais: new Map(),
     fila: [],
+    teto: 1_000,
+    falhasDeLeitura: 0,
+    atraso: 0,
+    usuario: "u1",
   };
 }
 
@@ -67,19 +79,26 @@ class CanalFalso {
 }
 
 /** Consulta encadeada mínima: filtros aplicados ao resolver. */
-function consulta(linhas: () => Linha[], acao?: (filtradas: Linha[]) => Linha[]) {
+function consulta(
+  linhas: () => Linha[],
+  acao?: (filtradas: Linha[]) => Linha[],
+  mundo?: Mundo,
+) {
+  let limite = mundo?.teto ?? Infinity;
   const filtros: ((l: Linha) => boolean)[] = [];
   let ordem: string | null = null;
   const q = {
     select: () => q,
     eq: (col: string, v: unknown) => (filtros.push((l) => l[col] === v), q),
+    neq: (col: string, v: unknown) => (filtros.push((l) => l[col] !== v), q),
     gt: (col: string, v: number) => (filtros.push((l) => (l[col] as number) > v), q),
     order: (col: string) => ((ordem = col), q),
+    limit: (n: number) => ((limite = Math.min(limite, n)), q),
     resolver() {
       let r = linhas().filter((l) => filtros.every((f) => f(l)));
       if (acao) r = acao(r);
       if (ordem) r = [...r].sort((a, b) => (a[ordem!] as number) - (b[ordem!] as number));
-      return r;
+      return r.slice(0, limite);
     },
     single: async () => {
       const r = q.resolver();
@@ -87,8 +106,16 @@ function consulta(linhas: () => Linha[], acao?: (filtradas: Linha[]) => Linha[])
         ? { data: r[0], error: null }
         : { data: null, error: { message: "não é uma linha só" } };
     },
-    then: (ok: (v: { data: Linha[]; error: null }) => unknown) =>
-      Promise.resolve({ data: q.resolver(), error: null }).then(ok),
+    maybeSingle: async () => ({ data: q.resolver()[0] ?? null, error: null }),
+    then: (ok: (v: { data: Linha[] | null; error: { message: string } | null }) => unknown) =>
+      (async () => {
+        if (mundo?.atraso) await new Promise((r) => setTimeout(r, mundo.atraso));
+        if (mundo && mundo.falhasDeLeitura > 0) {
+          mundo.falhasDeLeitura -= 1;
+          return { data: null, error: { message: "sem rede" } };
+        }
+        return { data: q.resolver(), error: null };
+      })().then(ok),
   };
   return q;
 }
@@ -99,7 +126,8 @@ export function clienteFalso(mundo: Mundo) {
     from(tabela: "project_pages" | "project_page_updates") {
       const linhas = () => (tabela === "project_pages" ? mundo.pages : mundo.updates);
       return {
-        select: () => consulta(linhas),
+        select: () =>
+          consulta(linhas, undefined, tabela === "project_page_updates" ? mundo : undefined),
         insert: (linha: Linha) => ({
           select: () => ({
             single: async () => {
@@ -116,14 +144,17 @@ export function clienteFalso(mundo: Mundo) {
           }),
       };
     },
-    async rpc(_nome: "compactar_pagina", p: { p_page: string; p_snapshot: string; p_ate: number; p_content: unknown }) {
+    /** O contrato de `compactar_pagina` (0082). */
+    async rpc(
+      _nome: "compactar_pagina",
+      p: { p_page: string; p_snapshot: string; p_ids: number[]; p_versao: number },
+    ) {
       const pagina = mundo.pages.find((x) => x.id === p.p_page)!;
+      if (pagina.snapshot_version !== p.p_versao) return { data: null, error: null };
       pagina.snapshot = p.p_snapshot;
-      pagina.content = p.p_content;
-      mundo.updates = mundo.updates.filter(
-        (u) => u.page_id !== p.p_page || (u.id as number) > p.p_ate,
-      );
-      return { error: null };
+      pagina.snapshot_version = p.p_versao + 1;
+      mundo.updates = mundo.updates.filter((u) => !p.p_ids.includes(u.id as number));
+      return { data: pagina.snapshot_version, error: null };
     },
     channel(topico: string) {
       const c = new CanalFalso(mundo, topico);
@@ -134,10 +165,13 @@ export function clienteFalso(mundo: Mundo) {
       c.sair();
     },
     auth: {
-      getUser: async () => ({ data: { user: { id: "u1" } } }),
+      getUser: async () => ({ data: { user: mundo.usuario ? { id: mundo.usuario } : null } }),
       // O depósito das Observações pergunta de quem é o aparelho antes de
       // guardar. Sem esta, o falso divergia do cliente de verdade.
-      getSession: async () => ({ data: { session: { user: { id: "u1" } } } }),
+      getSession: async () => ({
+        data: { session: mundo.usuario ? { user: { id: mundo.usuario } } : null },
+        error: null,
+      }),
     },
   };
 }

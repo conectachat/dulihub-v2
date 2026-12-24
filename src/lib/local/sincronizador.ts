@@ -8,6 +8,7 @@ import { drenar, type ArmazemDaFila } from "./fila";
 import { transporteDaFila } from "./transporte-da-fila";
 import { aplicarResultado, definirEstado, estadoAtual } from "./estado";
 import { sincronizar } from "./espelho";
+import { subirObservacoes } from "./observacoes";
 import { MARCA_DA_SINCRONIA } from "./sessao";
 import { transporteSupabase } from "./transporte-supabase";
 import { falhouPorRede } from "./usuario";
@@ -72,17 +73,27 @@ export function filaDoUsuario(userId: string) {
  * carimbo "Sincronizado" fala da leitura — um erro da fila aparece na
  * bandeja, com o item e o motivo, não numa data em vermelho.
  */
-async function drenarFila(armazem: ArmazemDaFila) {
+async function drenarFila(armazem: ArmazemDaFila, banco: BancoDaFila, userId: string) {
   try {
     if (navigator.onLine) await drenar(transporteDaFila(), armazem);
   } catch {
     // Os itens continuam na fila, que é onde a tela os mostra.
   }
 
+  // À parte da fila: a recusa de um item não pode segurar o texto digitado.
+  try {
+    if (navigator.onLine) await subirObservacoes(banco, userId);
+  } catch {
+    // Continua no aparelho.
+  }
+
   const itens = await armazem.listar();
+  // Conta por página, que é como a bandeja mostra.
+  const recusadas = await banco.observacoes.filter((p) => Boolean(p.recusada)).toArray();
+  const paginasRecusadas = new Set(recusadas.map((p) => p.page_id)).size;
   definirEstado({
     pendentes: itens.filter((i) => i.estado === "pendente").length,
-    conflitos: itens.filter((i) => i.estado === "conflito").length,
+    conflitos: itens.filter((i) => i.estado === "conflito").length + paginasRecusadas,
   });
 }
 
@@ -146,8 +157,9 @@ async function umaRodada(userId: string) {
   }
 
   try {
-    const naFila = armazemDaFila(filaDoUsuario(userId));
-    await drenarFila(naFila);
+    const bancoDaFila = filaDoUsuario(userId);
+    const naFila = armazemDaFila(bancoDaFila);
+    await drenarFila(naFila, bancoDaFila, userId);
 
     // Anotadas **antes** de ler: o que outra aba marcar como enviado durante a
     // leitura pode não ter vindo nela, e fica para a rodada seguinte.

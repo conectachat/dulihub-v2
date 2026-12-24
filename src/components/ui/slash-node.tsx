@@ -122,6 +122,8 @@ export function SlashInputElement(
   props: PlateElementProps<TComboboxInputElement>
 ) {
   const { editor, element } = props;
+  // O toggle só recolhe na raiz: em coluna ou tabela ele não funcionaria.
+  const naRaiz = editor.api.findPath(element)?.length === 2;
 
   return (
     <PlateElement {...props} as="span">
@@ -135,7 +137,9 @@ export function SlashInputElement(
             <InlineComboboxGroup key={group}>
               <InlineComboboxGroupLabel>{group}</InlineComboboxGroupLabel>
 
-              {items.map(
+              {items
+                .filter(({ value }) => naRaiz || value !== KEYS.toggle)
+                .map(
                 ({ focusEditor, icon, keywords, label, value, onSelect }) => (
                   <InlineComboboxItem
                     key={value}

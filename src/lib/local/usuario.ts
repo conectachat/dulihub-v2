@@ -86,9 +86,13 @@ export function falhouPorRede(erro: { name?: string; status?: number } | null): 
 
 const semRede = () => typeof navigator !== "undefined" && navigator.onLine === false;
 let buscando: Promise<void> | null = null;
+/** Muda a cada troca de conta. */
+let vez = 0;
 const ouvintes = new Set<() => void>();
 
-function definir(novo: EstadoDoUsuario) {
+function definir(novo: EstadoDoUsuario, daVez: number) {
+  // Resposta de antes da troca de conta não vale mais.
+  if (daVez !== vez) return;
   estado = novo;
   for (const o of ouvintes) o();
 }
@@ -99,9 +103,10 @@ function buscar() {
   // o `.catch` nem chegava a ser instalado — virava rejeição solta, que em
   // produção derruba a tela inteira.
   buscando ??= (async () => {
+    const daVez = vez;
     const guardado = lerDono();
     const peloDono = (dono: Dono | null) =>
-      definir({ userId: dono?.id ?? null, email: dono?.email ?? null, carregado: true });
+      definir({ userId: dono?.id ?? null, email: dono?.email ?? null, carregado: true }, daVez);
 
     // Sem rede, perguntar à sessão só custa ~25 s para ouvir "não sei".
     if (semRede() && guardado) {
@@ -130,8 +135,13 @@ function buscar() {
   return buscando;
 }
 
-/** Para o teste e para a troca de conta: a próxima pergunta vai ao navegador. */
+/**
+ * A próxima pergunta vai ao navegador. É da tela de entrada (e dos testes):
+ * entrar e sair não recarregam o app, e sem isto o aparelho continuaria
+ * respondendo pela pessoa anterior.
+ */
 export function esquecerUsuarioLocal() {
+  vez++;
   buscando = null;
   estado = { userId: null, email: null, carregado: false };
 }

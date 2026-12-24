@@ -24,7 +24,11 @@ import {
   ContextMenuSubTrigger,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu';
-import { setBlockType } from '@/components/editor/transforms';
+import {
+  ampliarSelecao,
+  mudarRecuoDaSelecao,
+} from '@/components/editor/regras-do-toggle';
+import { podeTransformar, setBlockType } from '@/components/editor/transforms';
 import { useIsTouchDevice } from '@/hooks/use-is-touch-device';
 
 export function BlockContextMenu({ children }: { children: React.ReactNode }) {
@@ -36,12 +40,11 @@ export function BlockContextMenu({ children }: { children: React.ReactNode }) {
 
   const handleTurnInto = React.useCallback(
     (type: string) => {
-      editor
+      const paths = editor
         .getApi(BlockSelectionPlugin)
-        .blockSelection.getNodes()
-        .forEach(([, path]) => {
-          setBlockType(editor, type, { at: path });
-        });
+        .blockSelection.getNodes({ sort: true })
+        .map(([, path]) => path);
+      if (paths.length > 0) setBlockType(editor, type, { at: paths });
     },
     [editor]
   );
@@ -54,6 +57,13 @@ export function BlockContextMenu({ children }: { children: React.ReactNode }) {
     },
     [editor]
   );
+
+  const algumSeTransforma =
+    isOpen &&
+    editor
+      .getApi(BlockSelectionPlugin)
+      .blockSelection.getNodes()
+      .some(([bloco]) => podeTransformar(bloco));
 
   if (isTouch) {
     return children;
@@ -100,6 +110,7 @@ export function BlockContextMenu({ children }: { children: React.ReactNode }) {
           <ContextMenuGroup>
             <ContextMenuItem
               onClick={() => {
+                ampliarSelecao(editor);
                 editor
                   .getTransforms(BlockSelectionPlugin)
                   .blockSelection.removeNodes();
@@ -110,6 +121,7 @@ export function BlockContextMenu({ children }: { children: React.ReactNode }) {
             </ContextMenuItem>
             <ContextMenuItem
               onClick={() => {
+                ampliarSelecao(editor);
                 editor
                   .getTransforms(BlockSelectionPlugin)
                   .blockSelection.duplicate();
@@ -118,47 +130,41 @@ export function BlockContextMenu({ children }: { children: React.ReactNode }) {
               Duplicar
               {/* <ContextMenuShortcut>⌘ + D</ContextMenuShortcut> */}
             </ContextMenuItem>
-            <ContextMenuSub>
-              <ContextMenuSubTrigger>Transformar em</ContextMenuSubTrigger>
-              <ContextMenuSubContent className="w-48">
-                <ContextMenuItem onClick={() => handleTurnInto(KEYS.p)}>
-                  Texto
-                </ContextMenuItem>
+            {algumSeTransforma && (
+              <ContextMenuSub>
+                <ContextMenuSubTrigger>Transformar em</ContextMenuSubTrigger>
+                <ContextMenuSubContent className="w-48">
+                  <ContextMenuItem onClick={() => handleTurnInto(KEYS.p)}>
+                    Texto
+                  </ContextMenuItem>
 
-                <ContextMenuItem onClick={() => handleTurnInto(KEYS.h1)}>
-                  Título 1
-                </ContextMenuItem>
-                <ContextMenuItem onClick={() => handleTurnInto(KEYS.h2)}>
-                  Título 2
-                </ContextMenuItem>
-                <ContextMenuItem onClick={() => handleTurnInto(KEYS.h3)}>
-                  Título 3
-                </ContextMenuItem>
-                <ContextMenuItem
-                  onClick={() => handleTurnInto(KEYS.blockquote)}
-                >
-                  Citação
-                </ContextMenuItem>
-              </ContextMenuSubContent>
-            </ContextMenuSub>
+                  <ContextMenuItem onClick={() => handleTurnInto(KEYS.h1)}>
+                    Título 1
+                  </ContextMenuItem>
+                  <ContextMenuItem onClick={() => handleTurnInto(KEYS.h2)}>
+                    Título 2
+                  </ContextMenuItem>
+                  <ContextMenuItem onClick={() => handleTurnInto(KEYS.h3)}>
+                    Título 3
+                  </ContextMenuItem>
+                  <ContextMenuItem
+                    onClick={() => handleTurnInto(KEYS.blockquote)}
+                  >
+                    Citação
+                  </ContextMenuItem>
+                </ContextMenuSubContent>
+              </ContextMenuSub>
+            )}
           </ContextMenuGroup>
 
           <ContextMenuGroup>
             <ContextMenuItem
-              onClick={() =>
-                editor
-                  .getTransforms(BlockSelectionPlugin)
-                  .blockSelection.setIndent(1)
-              }
+              onClick={() => mudarRecuoDaSelecao(editor, 1)}
             >
               Aumentar recuo
             </ContextMenuItem>
             <ContextMenuItem
-              onClick={() =>
-                editor
-                  .getTransforms(BlockSelectionPlugin)
-                  .blockSelection.setIndent(-1)
-              }
+              onClick={() => mudarRecuoDaSelecao(editor, -1)}
             >
               Diminuir recuo
             </ContextMenuItem>

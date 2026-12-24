@@ -9,7 +9,8 @@ precisar ler 38 migrations para responder "onde está X e quem pode tocar".
 resumo delas; se divergir, a migration vence e este arquivo está errado.
 **Toda migration atualiza este arquivo no mesmo commit.**
 
-Situação: 0001 a 0081 aplicadas; este mapa descreve até a 0072 e as
+Situação: 0001 a 0082 aplicadas (a 0082, das Observações, à mão no editor de
+SQL em 24/dez: não consta no histórico interno do banco); este mapa descreve até a 0072 e as
 0079 a 0081 (Conversas). As 0074 a 0078, do registro de alterações e da
 reprogramação da cobrança, ainda não estão aqui (a 0073 não existe). A 0039 entrou depois da 0042, quando a conta
 `teste-staff` passou a existir). Colunas atuais:
@@ -174,7 +175,7 @@ Organização atribuída e cliente **não** enxergam processos por enquanto.
 | `project_documents` | Pastas do processo (copiadas do visto ou criadas só nele), com prazo e "resolvida". | Do processo; pai do mesmo processo. | Membros. | Membros. | Só resolve com **todos** os arquivos aprovados; arquivo novo, pendente ou recusado **reabre** a pasta (0026). |
 | `document_files` | Cada arquivo enviado numa pasta, com veredito (pending/approved/rejected). | Do processo; pasta do mesmo processo. | Membros. | Membros. | `storage_path` obrigatoriamente `{org}/{processo}/{pasta}/{arquivo}`. Recusa exige motivo com ≥ 10 caracteres. Pendente não tem `reviewed_at`. |
 | `project_pages` | Página "Observações" do processo (editor Plate + Yjs): `snapshot` binário e `content` em JSON legível. | Do processo. | Membros. | Membros. | Uma página por processo e tipo (`kind` só `notes`). |
-| `project_page_updates` | Pedaços de edição Yjs ainda não compactados. Só acrescenta. | Da página. | Membros. | Inserir: membros. Alterar: ninguém. Apagar: só dentro de `compactar_pagina` (0025). | Sem `updated_at` e sem lápide; o espelho lê por id crescente. Fora do manifesto. |
+| `project_page_updates` | Pedaços de edição Yjs ainda não compactados. Só acrescenta. | Da página. | Membros. | Inserir: membros, só em nome próprio (`created_by`, 0082). Alterar: ninguém. Apagar: só dentro de `compactar_pagina` (0082). | Sem `updated_at` e sem lápide; o espelho lê por id crescente. Fora do manifesto. |
 
 ### 2.6 Financeiro (a receber)
 
@@ -243,7 +244,7 @@ rodam numa transação só.
 | `buscar_clientes(busca?, limite?, deslocamento?)` | A lista de Clientes (0049): `client` fora da lixeira, por nome e `id`, 50 por padrão, com o **total do filtro** em cada linha (`count(*) over ()`), para a tela não cortar em silêncio. Acha por parte do nome ou do e-mail (`ilike`, com `\`, `%` e `_` escapados: o digitado é texto) ou — só quando a busca não tem letra nem "@" — pelos dígitos do telefone com o DDI na frente (`telefone_nacional`; DDI vazio vale 55): "+55 (31) 99999-0000", "31 99999-0000" e "99999" acham o mesmo. Cliente sem telefone fica fora da busca por dígitos (0050: antes o DDI sozinho, "55", casava). A regra mora em `private.pessoas_da_busca` desde a 0057. Sem índice (o `%` da frente impede); para o volume de hoje basta, e se crescer o caminho é `pg_trgm`. Desde a 0070 traz também `partner_organization_id` e o nome e o contato do parceiro (`parceiro_nome`, `parceiro_email`, `parceiro_ddi`, `parceiro_telefone`), e acha pelo nome do parceiro, com o mesmo escape. Os tipos gerados dão `owner_id` e `client_since` como não nulos; podem vir nulos. | `authenticated` | invoker |
 | `reordenar_irmaos(tabela, ids[])` | Grava a ordem final de uma lista; idempotente (serve à fila offline). Recusa se alguma linha não for alcançável. Tabelas: `pipeline_stages`, `stage_statuses`, `document_types`, `visa_stages`, `visa_type_documents`, `project_stages`, `project_documents`. | `authenticated` | invoker |
 | `swap_positions(tabela, a, b)` | Troca duas linhas de posição. Mesmas sete tabelas (0026). Não é idempotente — para a fila, usar `reordenar_irmaos`. | `authenticated` | invoker |
-| `compactar_pagina(página, snapshot, até, conteúdo)` | Grava o snapshot novo da página e apaga os pedaços já incluídos, ligando a marca `app.compactando` só nesta transação. | `authenticated` | invoker (era definer na 0024; virou invoker na 0025) |
+| `compactar_pagina(página, snapshot, ids, versão)` | Grava o snapshot e apaga **só os pedaços listados**, se a versão da página ainda é a que o aparelho leu; devolve a versão nova, ou nulo se outro compactou antes (aí nada muda). Liga a marca `app.compactando` só nesta transação. | `authenticated` | invoker (0082; a versão antiga apagava por id máximo e podia levar pedaço que ninguém tinha lido) |
 | `sync_manifesto()` | Para cada uma das 23 tabelas do espelho, conta linhas e o maior `updated_at` **sob a RLS de quem chama**; linha extra `deleted_rows` com a lápide mais antiga (nula se não há nenhuma, 0032). Lista atual: 0068 (com `organizations`, que passou a ser gravada pela fila; sem `products` e `opportunity_products` desde a 0054). | `authenticated` | invoker |
 | `set_default_stage_status(id)` | Troca o status de etapa padrão da organização em um passo (0010). | `authenticated` | invoker |
 | `criar_conversa(processo, pasta, título, texto) → uuid` | Grava a conversa e a primeira pergunta na mesma transação, com a organização do processo (que quem chama só lê pela RLS). Sem ela, uma recusa na segunda deixaria uma conversa vazia que ninguém apaga (0079). "Processo não encontrado." (P0002). | `authenticated` | invoker |
@@ -320,14 +321,14 @@ Só um uso: a edição simultânea das Observações (0024).
 | `project_documents` | 0020, 0026, 0029 |
 | `document_files` | 0020, 0026, 0028, 0029 |
 | `project_pages` | 0024, 0028, 0029 |
-| `project_page_updates` | 0024, 0025 |
+| `project_page_updates` | 0024, 0025, 0082 |
 | `receivables`, `installments` | 0033, 0045 (quem tem cobrança é cliente), 0048 (sem anexo para apagar direto), 0058 (`payment_plan_part_id`, só pelo Ganho), 0063 (valores e cotação sem NaN) |
 | `installment_files` | 0048 |
 | `deleted_rows` | 0029, 0031 (limpeza), 0032 e 0033 (manifesto) |
 | `claude_runner_grants`, `claude_runner_status`, `conversations`, `conversation_messages` | 0079; o vínculo de teste em 0080 e 0081 (pelo e-mail de `auth.users`) |
 | Auxiliares de RLS | 0001 → 0003 (para `private`) → 0013 (versão atual); `current_user_is_root_owner` na 0036 |
 | Auxiliares de formato do contato | 0040; `telefone_nacional` 0042 (número americano com o 1 na frente) e 0043 (sem DDI, o 55 colado sai); `service_role` executa desde a 0043 |
-| RPCs | `swap_positions` 0014/0023/0026; `criar_processo` 0020/0051; `ganhar_negocio` 0052/0054/0059 e `reabrir_negocio` 0052; `buscar_encerradas` 0053; `compactar_pagina` 0024/0025; `sync_manifesto` 0030/0032/0033/0054/0068; `reordenar_irmaos` 0030; ficha 0035 (`salvar_cadastro` refeita na 0040); `contatos_parecidos` 0040; `criar_oportunidade` 0041/0054; `marcar_como_cliente` 0045/0054/0055/0070; `criar_cliente` 0055/0070 e `buscar_contatos_para_cliente` 0055/0057; `ajustar_data_do_ganho` 0056; `salvar_forma_de_pagamento`, `confirmar_forma_de_pagamento_pela_equipe` e `voltar_forma_para_rascunho` 0058/0064; `enviar_forma_de_pagamento` 0064/0067; `responder_forma_de_pagamento` 0065/0067; `enviar_ficha_de_cadastro` 0035/0064/0065; `abrir_ficha_de_cadastro` 0035/0065; `buscar_clientes` 0049/0050/0055/0057/0070; `gerar_contrato`, `editar_contrato`, `regerar_contrato` e `ultimo_dia_para_assinar` 0072; `criar_conversa` 0079; `set_default_stage_status` 0010 |
+| RPCs | `swap_positions` 0014/0023/0026; `criar_processo` 0020/0051; `ganhar_negocio` 0052/0054/0059 e `reabrir_negocio` 0052; `buscar_encerradas` 0053; `compactar_pagina` 0024/0025/0082; `sync_manifesto` 0030/0032/0033/0054/0068; `reordenar_irmaos` 0030; ficha 0035 (`salvar_cadastro` refeita na 0040); `contatos_parecidos` 0040; `criar_oportunidade` 0041/0054; `marcar_como_cliente` 0045/0054/0055/0070; `criar_cliente` 0055/0070 e `buscar_contatos_para_cliente` 0055/0057; `ajustar_data_do_ganho` 0056; `salvar_forma_de_pagamento`, `confirmar_forma_de_pagamento_pela_equipe` e `voltar_forma_para_rascunho` 0058/0064; `enviar_forma_de_pagamento` 0064/0067; `responder_forma_de_pagamento` 0065/0067; `enviar_ficha_de_cadastro` 0035/0064/0065; `abrir_ficha_de_cadastro` 0035/0065; `buscar_clientes` 0049/0050/0055/0057/0070; `gerar_contrato`, `editar_contrato`, `regerar_contrato` e `ultimo_dia_para_assinar` 0072; `criar_conversa` 0079; `set_default_stage_status` 0010 |
 | Storage | `documentos` 0020; `observacoes` 0024; `pessoas` 0047; `financeiro` 0048 |
 | Tempo real | 0024 |
 | Dados de teste | 0015, 0021 (organização `parceiro-teste`, `is_test` desde 0036), 0039 (`teste-staff`, staff da `parceiro-teste`), 0069 (`executora-teste`, e a `teste-executora` como `admin` dela e `staff` da `parceiro-teste`), 0080 e 0081 (`teste-robo`, o robô de teste, sem organização, autorizado pela `teste-parceiro`) |

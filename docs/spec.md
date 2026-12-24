@@ -363,7 +363,7 @@ Dúvidas que bloqueiam este módulo estão em §10 (Q1, Q2, Q4 e Q14; a Q3 foi d
 | PRO-1 | Criar processo do tipo de visto: etapas e pastas copiadas | P0 | ✅ |
 | PRO-2 | Etapas com status, data prevista e de conclusão, sub-etapas; progresso em % | P0 | ✅ |
 | PRO-3 | Documentos: pastas, envio, ver, aprovar, recusar com motivo, resolver | P0 | 🟡 — excluir pasta apaga os arquivos antes (I9) |
-| PRO-4 | Observações em editor colaborativo | P0 | 🟡 — a compactação pode perder texto em edição simultânea (I22) |
+| PRO-4 | Observações em editor colaborativo: **o que se digita não se perde nem muda sozinho; "Salvo" só aparece quando está salvo; quem conhece o Notion usa os blocos sem travar.** Critério de aceite abaixo *(24/dez)* | P0 | 🟡 — correção geral pronta no código (24/dez); 0082 aplicada, falta publicar |
 | PRO-5 | Campos do USCIS: recibo, priority date, RFE recebida, prazo, resposta enviada, decisão | P0 | ✅ |
 | PRO-6 | Busca (cliente ou título) e filtro de status na lista de processos. Critério de aceite abaixo *(23/dez)* | P1 | ✅ |
 | PRO-7 | Responsável por etapa | P1 | ⬜ |
@@ -383,6 +383,19 @@ Critério de aceite do PRO-6 (desenho em `docs/superpowers/specs/2026-12-23-busc
   "Nenhum processo ainda".
 - Busca e status ficam no endereço: recarregar, voltar e mandar o link mantêm.
   Clicar num status logo depois de digitar não perde nenhum dos dois.
+
+Critério de aceite do PRO-4 (completo, item a item, em
+`docs/superpowers/specs/2026-12-24-observacoes-correcao-geral-design.md`):
+
+- Com a internet falhando ou lenta ao abrir, não há onde digitar até o texto
+  chegar; o que se digita depois é lido por quem abre em seguida.
+- O que foi digitado sem internet sobe sozinho quando ela volta, mesmo com a
+  pessoa em outra tela do app.
+- Duas pessoas na mesma página, com compactação no meio: nenhum texto some.
+- Apagar, mover, recortar ou excluir junto de um toggle fechado nunca perde
+  nem solta o que está escondido nele.
+- "26/11/2026" e "203(b)(1)(C)" ficam como foram digitados.
+- Nenhuma opção de menu quebra a página, e sempre dá para escrever no fim dela.
 
 ### 7.7 Financeiro — a receber
 
@@ -760,6 +773,10 @@ e cada pessoa da equipe define a sua senha.
 | 23/nov | A cópia de segurança e o monitor (OPS-1, OPS-2) ficam para quando os clientes tiverem acesso ao app; o plano pago do Supabase ainda não compensa (Q13) |
 | 24/nov | Parceiros e clientes de parceiro antes da Fase 7 (7.17): o parceiro é organização `partner`, e o cliente é da Duli, marcado com o parceiro, sem acesso novo. O cliente de parceiro tem só o nome; o contato mostrado é o do parceiro. Não passa pelo CRM: ficha, processo e cobrança à mão no perfil, uma cobrança por cliente. O parceiro tem dados cadastrais completos para a invoice. Sem conversão de cliente existente |
 | 24/dez | Combinado com parte em dólar e parte em reais vira **duas cobranças criadas na mesma janela**, uma por moeda, e não uma cobrança com parcelas em moedas diferentes (REC-13). Preço em dólar com um pedaço pago em reais é outro caso e ficou de fora (Renato) |
+| 24/dez | Observações: Shift+Tab numa linha no meio do toggle tira só ela, para logo abaixo dele (PRO-4) |
+| 24/dez | Observações: texto que o banco nunca vai aceitar é avisado, dá para copiar, e só se descarta com confirmação (PRO-4) |
+| 24/dez | Observações: outra conta entrando no mesmo computador apaga o texto da anterior que não subiu — privacidade do cliente; é a única perda aceita (PRO-4) |
+| 24/dez | Observações: aspas retas continuam virando curvas; frações, ©, ™ e afins deixam de ser trocados (PRO-4) |
 
 ## 11. Ordem proposta
 

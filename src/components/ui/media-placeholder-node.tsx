@@ -99,6 +99,8 @@ export const PlaceholderElement = withHOC(
 
         const node = {
           children: [{ text: '' }],
+          // Sem o recuo, o arquivo sairia do toggle em que foi posto.
+          ...(element.indent ? { indent: element.indent } : {}),
           initialHeight: imageRef.current?.height,
           initialWidth: imageRef.current?.width,
           isUpload: true,
@@ -238,16 +240,16 @@ function formatBytes(
 ) {
   const { decimals = 0, sizeType = 'normal' } = opts;
 
-  const sizes = ['Bytes', 'KB', 'MB', 'GB', 'TB'];
-  const accurateSizes = ['Bytes', 'KiB', 'MiB', 'GiB', 'TiB'];
+  const sizes = ['bytes', 'KB', 'MB', 'GB', 'TB'];
+  const accurateSizes = ['bytes', 'KiB', 'MiB', 'GiB', 'TiB'];
 
-  if (bytes === 0) return '0 Byte';
+  if (bytes === 0) return '0 bytes';
 
   const i = Math.floor(Math.log(bytes) / Math.log(1024));
 
   return `${(bytes / 1024 ** i).toFixed(decimals)} ${
     sizeType === 'accurate'
-      ? (accurateSizes[i] ?? 'Bytest')
-      : (sizes[i] ?? 'Bytes')
+      ? (accurateSizes[i] ?? 'bytes')
+      : (sizes[i] ?? 'bytes')
   }`;
 }

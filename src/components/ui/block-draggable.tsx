@@ -4,11 +4,17 @@
 
 import * as React from 'react';
 
-import { DndPlugin, useDraggable, useDropLine } from '@platejs/dnd';
+import {
+  type ElementDragItemNode,
+  DndPlugin,
+  getDropPath,
+  useDraggable,
+  useDropLine,
+} from '@platejs/dnd';
 import { expandListItemsWithChildren } from '@platejs/list';
 import { BlockSelectionPlugin } from '@platejs/selection/react';
 import { GripVertical } from 'lucide-react';
-import { type TElement, getPluginByType, isType, KEYS } from 'platejs';
+import { type NodeEntry, type TElement, getPluginByType, isType, KEYS } from 'platejs';
 import {
   type PlateEditor,
   type PlateElementProps,
@@ -20,6 +26,12 @@ import {
 } from 'platejs/react';
 import { useSelected } from 'platejs/react';
 
+import {
+  comConteudoDosToggles,
+  estaVisivel,
+  fimDoToggleFechado,
+  soltarBlocos,
+} from '@/components/editor/regras-do-toggle';
 import { Button } from '@/components/ui/button';
 import {
   Tooltip,
@@ -27,6 +39,10 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
+
+/** Quem vai junto: os filhos de uma lista e o conteúdo de um toggle. */
+const comOsDeDentro = (editor: PlateEditor, entradas: NodeEntry<TElement>[]) =>
+  comConteudoDosToggles(editor, expandListItemsWithChildren(editor, entradas));
 
 const UNDRAGGABLE_KEYS = [KEYS.column, KEYS.tr, KEYS.td];
 
@@ -79,13 +95,37 @@ function Draggable(props: PlateElementProps) {
   const { isAboutToDrag, isDragging, nodeRef, previewRef, handleRef } =
     useDraggable({
       element,
-      onDropHandler: (_, { dragItem }) => {
+      onDropHandler: (_, { dragItem, monitor, nodeRef }) => {
         const id = (dragItem as { id: string[] | string }).id;
 
         if (blockSelectionApi) {
           blockSelectionApi.add(id);
         }
         resetPreview();
+
+        const { editorId } = dragItem as ElementDragItemNode;
+        if (path.length !== 1 || !id || editorId !== editor.id) return;
+        const ids = [id].flat();
+        if (ids.includes(element.id as string)) return true;
+        const destino = getDropPath(editor, {
+          dragItem: dragItem as ElementDragItemNode,
+          element,
+          monitor,
+          nodeRef,
+        });
+        const onde = editor.api.findPath(element)?.[0];
+        if (!destino || onde === undefined) return;
+
+        // Embaixo de um toggle fechado é depois do que ele esconde; entre o
+        // título e o conteúdo, o conteúdo mudaria de dono.
+        soltarBlocos(
+          editor,
+          ids,
+          destino.direction === 'bottom'
+            ? (fimDoToggleFechado(editor, element) ?? onde) + 1
+            : onde
+        );
+        return true;
       },
     });
 
@@ -266,7 +306,7 @@ const DragHandle = React.memo(function DragHandle({
             }
 
             // Process selection nodes to include list children
-            const blocks = expandListItemsWithChildren(
+            const blocks = comOsDeDentro(
               editor,
               selectionNodes
             ).map(([node]) => node);
@@ -276,7 +316,16 @@ const DragHandle = React.memo(function DragHandle({
               editor.tf.collapse();
             }
 
-            const elements = createDragPreviewElements(editor, blocks);
+            const elements = createDragPreviewElements(
+              editor,
+              blocks.filter((block) => estaVisivel(editor, block))
+            );
+            // O escondido não aparece na prévia, mas vai junto.
+            editor.setOption(
+              DndPlugin,
+              'draggingId',
+              blocks.map((block) => block.id as string)
+            );
             previewRef.current?.append(...elements);
             previewRef.current?.classList.remove('hidden');
             previewRef.current?.classList.add('opacity-0');
@@ -304,7 +353,7 @@ const DragHandle = React.memo(function DragHandle({
             }
 
             // Process selection to include list children
-            const processedBlocks = expandListItemsWithChildren(
+            const processedBlocks = comOsDeDentro(
               editor,
               selectedBlocks
             );
@@ -325,6 +374,7 @@ const DragHandle = React.memo(function DragHandle({
             resetPreview();
           }}
           data-plate-prevent-deselect
+          aria-label="Arraste para mover"
           role="button"
         >
           <GripVertical className="text-muted-foreground" />
@@ -363,7 +413,6 @@ const createDragPreviewElements = (
   blocks: TElement[]
 ): HTMLElement[] => {
   const elements: HTMLElement[] = [];
-  const ids: string[] = [];
 
   /**
    * Remove data attributes from the element to avoid recognized as slate
@@ -423,7 +472,6 @@ const createDragPreviewElements = (
 
     applyScrollCompensation(domNode, newDomNode);
 
-    ids.push(node.id as string);
     const wrapper = document.createElement('div');
     wrapper.append(newDomNode);
     wrapper.style.display = 'flow-root';
@@ -452,8 +500,6 @@ const createDragPreviewElements = (
   blocks.forEach((node, index) => {
     resolveElement(node, index);
   });
-
-  editor.setOption(DndPlugin, 'draggingId', ids);
 
   return elements;
 };
