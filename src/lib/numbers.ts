@@ -33,42 +33,48 @@ export function parseCotacao(entrada: string | null | undefined): number | null 
   return lerNumero(entrada, { tresCasasEhMilhar: false });
 }
 
+/**
+ * Símbolo de moeda, espaço e qualquer outro enfeite saem; sobram dígitos,
+ * separadores, e o sinal vai à parte.
+ */
+function limpar(entrada: string) {
+  const limpo = entrada.replace(/[^\d.,-]/g, "").trim();
+  if (!limpo || !/\d/.test(limpo)) return null;
+
+  return { negativo: limpo.startsWith("-"), semSinal: limpo.replace(/-/g, "") };
+}
+
+/** Qual separador é o dos centavos; vazio quando todos são de milhar. */
+function separadorDecimal(semSinal: string, tresCasasEhMilhar: boolean): string {
+  const ultimoPonto = semSinal.lastIndexOf(".");
+  const ultimaVirgula = semSinal.lastIndexOf(",");
+
+  // Os dois presentes: o que vem por último separa os centavos.
+  if (ultimoPonto >= 0 && ultimaVirgula >= 0) return ultimoPonto > ultimaVirgula ? "." : ",";
+  if (ultimoPonto < 0 && ultimaVirgula < 0) return "";
+
+  const separador = ultimoPonto >= 0 ? "." : ",";
+  const posicao = Math.max(ultimoPonto, ultimaVirgula);
+  const casasDepois = semSinal.length - posicao - 1;
+  const apareceUmaVez = semSinal.split(separador).length === 2;
+
+  // "1.500" é milhar; "1.50" é decimal. Separador repetido é sempre milhar.
+  // Na cotação, três casas também são decimal.
+  const milhar = tresCasasEhMilhar && casasDepois === 3;
+  return apareceUmaVez && !milhar ? separador : "";
+}
+
 function lerNumero(
   entrada: string | null | undefined,
   { tresCasasEhMilhar }: { tresCasasEhMilhar: boolean },
 ): number | null {
   if (typeof entrada !== "string") return null;
 
-  // Símbolo de moeda, espaço e qualquer outro enfeite saem; sobram dígitos,
-  // separadores e o sinal.
-  const limpo = entrada.replace(/[^\d.,-]/g, "").trim();
-  if (!limpo || !/\d/.test(limpo)) return null;
+  const partes = limpar(entrada);
+  if (!partes) return null;
+  const { negativo, semSinal } = partes;
 
-  const negativo = limpo.startsWith("-");
-  const semSinal = limpo.replace(/-/g, "");
-
-  const ultimoPonto = semSinal.lastIndexOf(".");
-  const ultimaVirgula = semSinal.lastIndexOf(",");
-
-  let decimal: string;
-
-  if (ultimoPonto >= 0 && ultimaVirgula >= 0) {
-    // Os dois presentes: o que vem por último separa os centavos.
-    decimal = ultimoPonto > ultimaVirgula ? "." : ",";
-  } else if (ultimoPonto >= 0 || ultimaVirgula >= 0) {
-    const separador = ultimoPonto >= 0 ? "." : ",";
-    const posicao = Math.max(ultimoPonto, ultimaVirgula);
-    const casasDepois = semSinal.length - posicao - 1;
-    const apareceUmaVez =
-      semSinal.split(separador).length === 2;
-
-    // "1.500" é milhar; "1.50" é decimal. Separador repetido é sempre milhar.
-    // Na cotação, três casas também são decimal.
-    const milhar = tresCasasEhMilhar && casasDepois === 3;
-    decimal = apareceUmaVez && !milhar ? separador : "";
-  } else {
-    decimal = "";
-  }
+  const decimal = separadorDecimal(semSinal, tresCasasEhMilhar);
 
   const semMilhar = decimal
     ? semSinal.split(decimal === "." ? "," : ".").join("")
@@ -80,6 +86,36 @@ function lerNumero(
   if (!Number.isFinite(n)) return null;
 
   return negativo ? -n : n;
+}
+
+/** O maior valor que cabe no `numeric(14,2)` do banco. */
+const TETO_DO_VALOR = 999_999_999_999.99;
+
+// Um a três dígitos sem zero à esquerda, e grupos de três com o mesmo separador.
+const MILHAR_BEM_FORMADO = /^[1-9]\d{0,2}([.,])\d{3}(\1\d{3})*$/;
+
+/**
+ * Por que um valor em dinheiro digitado não pode ser guardado; nulo quando
+ * pode. Vazio e texto sem número também dão nulo: quem os recusa é a
+ * obrigatoriedade do campo.
+ *
+ * `parseMoney` é tolerante e lê "3000,500" como três milhões. Aqui o que foi
+ * lido como milhar tem de estar escrito como milhar.
+ */
+export function erroDoValorDigitado(texto: string | null | undefined): string | null {
+  const n = parseMoney(texto);
+  if (typeof texto !== "string" || n === null) return null;
+
+  const { semSinal } = limpar(texto)!;
+  const decimal = separadorDecimal(semSinal, true);
+  const inteira = decimal ? semSinal.slice(0, semSinal.lastIndexOf(decimal)) : semSinal;
+  if (/[.,]/.test(inteira) && !MILHAR_BEM_FORMADO.test(inteira)) {
+    return `Confira o valor: ${texto}.`;
+  }
+
+  if (Number(n.toFixed(2)) !== n) return "Valor com mais de dois decimais.";
+  if (Math.abs(n) > TETO_DO_VALOR) return "Valor alto demais. Confira.";
+  return null;
 }
 
 /**

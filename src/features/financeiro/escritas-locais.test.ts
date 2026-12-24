@@ -182,6 +182,45 @@ describe("criarCobranca", () => {
     expect(await fila.fila.count()).toBe(0);
   });
 
+  // O que o `numeric(14,2)` recusaria não entra na fila (REC-13).
+  it.each([
+    [
+      "três casas",
+      { amount: "10.000,005", parcelas: plano([P1, 10000, "2026-11-26"]) },
+      "Valor com mais de dois decimais.",
+    ],
+    [
+      "acima do teto",
+      { amount: "1.000.000.000.000,00", parcelas: plano([P1, 1_000_000_000_000, "2026-11-26"]) },
+      "Valor alto demais. Confira.",
+    ],
+    [
+      "milhar malformado",
+      { amount: "3000,500", parcelas: plano([P1, 3000500, "2026-11-26"]) },
+      "Confira o valor: 3000,500.",
+    ],
+    ["valor de tabela sem número", { list_amount: "abc" }, "Confira o valor de tabela."],
+    ["valor de tabela com três casas", { list_amount: "40.000,999" }, "Confira o valor de tabela."],
+    [
+      "nome comprido",
+      { title: "a".repeat(121) },
+      "O nome da cobrança é longo demais. Use até 120 caracteres.",
+    ],
+  ])("%s: recusado, e nada entra na fila", async (_caso, campos, frase) => {
+    const estado = await criarCobranca({ error: null }, formulario({ ...base, ...campos }));
+
+    expect(estado.error).toBe(frase);
+    expect(await fila.fila.count()).toBe(0);
+  });
+
+  it("valor de tabela vazio continua aceito, como nulo", async () => {
+    const estado = await criarCobranca({ error: null }, formulario({ ...base, list_amount: "" }));
+
+    expect(estado.error).toBeNull();
+    const { passo } = await unicoRpc();
+    expect((passo.args.p_cobranca as { list_amount: number | null }).list_amount).toBeNull();
+  });
+
   it("pessoa que o aparelho não tem é recusada", async () => {
     await banco.tabela("people").clear();
 
@@ -509,6 +548,24 @@ describe("editarParcelas", () => {
   });
 
   const renato = plano([P1, 16000, "2026-11-26"], [P2, 15000, "2026-12-10", "cartao"]);
+
+  it.each([
+    ["três casas", "31.000,005", renato, "Valor com mais de dois decimais."],
+    [
+      "acima do teto",
+      "1.000.000.000.000,00",
+      plano([P1, 1_000_000_000_000, "2026-11-26"]),
+      "Valor alto demais. Confira.",
+    ],
+  ])("%s: recusado, e nada entra na fila", async (_caso, amount, parcelas, frase) => {
+    const estado = await editarParcelas(
+      { error: null },
+      formulario({ id: COBRANCA, amount, parcelas }),
+    );
+
+    expect(estado.error).toBe(frase);
+    expect(await fila.fila.count()).toBe(0);
+  });
 
   it("sobe o plano inteiro num passo reprogramar_cobranca, com a hora da edição", async () => {
     const antes = Date.now();

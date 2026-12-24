@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { parseCotacao, parseMoney, parseWholeNumber } from "./numbers";
+import {
+  erroDoValorDigitado,
+  parseCotacao,
+  parseMoney,
+  parseWholeNumber,
+} from "./numbers";
 
 /**
  * Havia duas cópias deste parser — valor de oportunidade e preço-base do tipo
@@ -124,4 +129,36 @@ describe("parseCotacao", () => {
     expect(parseCotacao(null)).toBeNull();
     expect(parseCotacao("abc")).toBeNull();
   });
+});
+
+/**
+ * O que o `numeric(14,2)` do banco recusaria, ou leria diferente de quem
+ * digitou, é recusado antes de sair do aparelho (REC-13).
+ */
+describe("erroDoValorDigitado", () => {
+  it.each(["", "abc", "3000", "3.000", "3,000.00", "10.000,00", "3000,5", "1.234.567,89", "0,01", "999.999.999.999,99"])(
+    "aceita %s",
+    (t) => expect(erroDoValorDigitado(t)).toBeNull(),
+  );
+
+  it("nulo e ausente também", () => {
+    expect(erroDoValorDigitado(null)).toBeNull();
+    expect(erroDoValorDigitado(undefined)).toBeNull();
+  });
+
+  it.each(["3000,500", "0,500", "1.2.3", "12.34,56"])("milhar malformado: %s", (t) =>
+    expect(erroDoValorDigitado(t)).toBe(`Confira o valor: ${t}.`),
+  );
+
+  it("a conferência ignora enfeite, e a frase mostra o que foi digitado", () => {
+    expect(erroDoValorDigitado("R$ 1.200,50")).toBeNull();
+    expect(erroDoValorDigitado("-1.200,50")).toBeNull();
+    expect(erroDoValorDigitado("R$ 3000,500")).toBe("Confira o valor: R$ 3000,500.");
+  });
+
+  it("três casas", () =>
+    expect(erroDoValorDigitado("10.000,005")).toBe("Valor com mais de dois decimais."));
+
+  it("acima do teto", () =>
+    expect(erroDoValorDigitado("1.000.000.000.000,00")).toBe("Valor alto demais. Confira."));
 });

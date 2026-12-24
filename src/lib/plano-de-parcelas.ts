@@ -1,6 +1,6 @@
 import { hojeEmSaoPaulo } from "@/lib/formatar";
 import { novoId } from "@/lib/id";
-import { parseMoney } from "@/lib/numbers";
+import { erroDoValorDigitado, parseMoney } from "@/lib/numbers";
 import { gerarParcelas, somarMeses, type Metodo } from "@/lib/parcelas";
 import { emCentavos, emMoeda } from "@/lib/totals";
 
@@ -95,9 +95,9 @@ export function erroDoPlano(total: number, linhas: LinhaDoPlano[]): string | nul
 
   const valores = linhas.map((l) => parseMoney(l.amount));
   if (valores.some((v) => v === null || v <= 0)) return "Informe um valor maior que zero.";
-  // 1e-6 absorve o ruído do ponto flutuante (333.34 * 100).
-  if (valores.some((v) => Math.abs(v! * 100 - Math.round(v! * 100)) > 1e-6)) {
-    return "Valor com mais de dois decimais.";
+  for (const l of linhas) {
+    const erro = erroDoValorDigitado(l.amount);
+    if (erro) return erro;
   }
   if (diferencaEmCentavos(total, linhas) !== 0) {
     return "A soma das parcelas precisa fechar com o total.";

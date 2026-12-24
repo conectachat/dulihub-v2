@@ -358,6 +358,15 @@ describe("Nova cobrança", () => {
     expect(criar().disabled).toBe(true);
   });
 
+  it("valor com três casas avisa embaixo do campo e trava Criar cobrança", async () => {
+    await abrir();
+
+    mudar("Valor cobrado", "10.000,005");
+
+    expect(screen.getByText("Valor com mais de dois decimais.")).toBeTruthy();
+    expect(criar().disabled).toBe(true);
+  });
+
   it("o campo Entrada não existe mais", async () => {
     await abrir();
     expect(screen.queryByLabelText(/Entrada/)).toBeNull();
@@ -539,6 +548,16 @@ describe("Editar parcelas", () => {
 
     expect(janela().queryByLabelText(/^Valor da parcela/)).toBeNull();
     expect(janela().getByText(`Faltam ${real(1500)}`)).toBeTruthy();
+    expect(salvar().disabled).toBe(true);
+  });
+
+  it("Mudar o total com três casas avisa embaixo do campo e trava Salvar", async () => {
+    await abrir();
+
+    fireEvent.click(janela().getByRole("button", { name: "Mudar o total" }));
+    fireEvent.change(janela().getByLabelText("Total"), { target: { value: "31.000,005" } });
+
+    expect(janela().getByText("Valor com mais de dois decimais.")).toBeTruthy();
     expect(salvar().disabled).toBe(true);
   });
 

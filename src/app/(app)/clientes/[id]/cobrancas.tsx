@@ -36,7 +36,7 @@ import {
   mudarVencimento,
   renomearCobranca,
 } from "@/features/financeiro/escritas-locais";
-import { parseMoney } from "@/lib/numbers";
+import { erroDoValorDigitado, parseMoney } from "@/lib/numbers";
 import { METODOS, ROTULO_DO_METODO, type Metodo } from "@/lib/parcelas";
 import {
   comoDigitado,
@@ -312,6 +312,7 @@ function NovaCobranca({ personId }: { personId: string }) {
   const [confirmandoDivisao, setConfirmandoDivisao] = useState(false);
 
   const total = totalDos(campos);
+  const erroDoTotal = erroDoValorDigitado(campos.total);
 
   function mudar(parte: Partial<Campos>) {
     const novos = { ...campos, ...parte };
@@ -338,7 +339,7 @@ function NovaCobranca({ personId }: { personId: string }) {
       }
       salvar="Criar cobrança"
       pendente="Criando..."
-      podeSalvar={erroDoPlano(total, linhas) === null}
+      podeSalvar={erroDoTotal === null && erroDoPlano(total, linhas) === null}
       aoAbrir={() => {
         setCampos(camposIniciais());
         dividirIgual(camposIniciais());
@@ -372,6 +373,7 @@ function NovaCobranca({ personId }: { personId: string }) {
             onChange={(e) => mudar({ total: e.target.value })}
             className="rounded-xl"
           />
+          <FieldError mensagem={erroDoTotal} pequeno />
         </div>
         <div className="space-y-1">
           <Label htmlFor="cobranca-currency">Moeda</Label>
@@ -509,6 +511,7 @@ function EditarParcelas({
   // O `check` da 0033 recusaria depois, como conflito.
   const acimaDaTabela =
     cobranca.list_amount !== null && emCentavos(total) > emCentavos(cobranca.list_amount);
+  const erroDoTotal = erroDoValorDigitado(novoTotal);
 
   const antes = new Map(cobranca.parcelas.map((p) => [p.id, p.amount]));
   const avisos = linhas.flatMap((l, i) => {
@@ -535,7 +538,7 @@ function EditarParcelas({
           Editar parcelas
         </Button>
       }
-      podeSalvar={!acimaDaTabela && erroDoPlano(total, linhas) === null}
+      podeSalvar={erroDoTotal === null && !acimaDaTabela && erroDoPlano(total, linhas) === null}
       aoAbrir={() => {
         setLinhas(linhasDasParcelas(cobranca.parcelas));
         setNovoTotal(null);
@@ -574,6 +577,7 @@ function EditarParcelas({
               {`antes: ${formatarMoeda(cobranca.amount, moeda)}`}
             </span>
           </div>
+          <FieldError mensagem={erroDoTotal} pequeno />
           <FieldError
             mensagem={acimaDaTabela ? "O valor de tabela não pode ser menor que o valor cobrado" : null}
             pequeno
