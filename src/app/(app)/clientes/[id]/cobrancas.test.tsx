@@ -656,6 +656,24 @@ describe("Nova cobrança em duas moedas", () => {
     expect(screen.getByText("Total: R$ 10.000")).toBeTruthy();
     mudar(parte(1), "Valor cobrado", "3000");
     expect(screen.getByText("Total: US$ 3.000 + R$ 10.000")).toBeTruthy();
+
+    // Valor que a própria tela recusa não vira três milhões no total.
+    mudar(parte(1), "Valor cobrado", "3000,500");
+    expect(parte(1).getByText("Confira o valor: 3000,500.")).toBeTruthy();
+    expect(screen.getByText("Total: R$ 10.000")).toBeTruthy();
+  });
+
+  it("a janela alarga com duas partes, e volta com uma", async () => {
+    // Dentro da moldura, valor de seis dígitos era cortado na largura comum.
+    await abrir();
+    expect(screen.getByRole("dialog")).toHaveClass("sm:max-w-lg");
+
+    clicar(screen, ADICIONAR);
+    expect(screen.getByRole("dialog")).toHaveClass("sm:max-w-xl");
+    expect(screen.getByRole("dialog")).not.toHaveClass("sm:max-w-lg");
+
+    clicar(parte(2), "Remover");
+    expect(screen.getByRole("dialog")).toHaveClass("sm:max-w-lg");
   });
 
   it("US$ 3.000 em cripto + R$ 10.000 em 2x vão para a ação na ordem da tela (critério 1)", async () => {
@@ -877,7 +895,10 @@ describe("Editar parcelas", () => {
 
     fireEvent.click(janela().getByRole("button", { name: "Mudar o total" }));
     fireEvent.change(janela().getByLabelText("Total"), { target: { value: "31.000,005" } });
+    // A soma fecha em centavos: quem trava é só o valor digitado.
+    fireEvent.change(valor(2), { target: { value: "15500,01" } });
 
+    expect(janela().queryByText(/^(Faltam|Sobram)/)).toBeNull();
     expect(janela().getByText("Valor com mais de dois decimais.")).toBeTruthy();
     expect(salvar().disabled).toBe(true);
   });

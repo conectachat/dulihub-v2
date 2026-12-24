@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/dialog";
 import type { ActionState } from "@/lib/action-state";
 import { useFormulario } from "@/lib/use-formulario";
+import { cn } from "@/lib/utils";
 
 /**
  * O que o aviso pode fazer: fechar o diálogo, ou reenviar com confirmação —
@@ -92,6 +93,7 @@ export function FormDialog<E extends ActionState = ActionState>({
   aviso,
   aoAbrir,
   podeSalvar = true,
+  larga = false,
   children,
 }: {
   acao: Acao<E>;
@@ -120,6 +122,8 @@ export function FormDialog<E extends ActionState = ActionState>({
    * schema da ação confere de novo (a soma das parcelas aberta, D4).
    */
   podeSalvar?: boolean;
+  /** Um pouco mais de largura, para tabela dentro de moldura. */
+  larga?: boolean;
   /** Os campos. */
   children: React.ReactNode;
 }) {
@@ -140,7 +144,9 @@ export function FormDialog<E extends ActionState = ActionState>({
 
       {/* Altura máxima e rolagem própria: o Radix trava a rolagem da página,
           e no celular a oportunidade com contato novo passa da tela. */}
-      <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-lg">
+      <DialogContent
+        className={cn("max-h-[90svh] overflow-y-auto", larga ? "sm:max-w-xl" : "sm:max-w-lg")}
+      >
         <DialogHeader>
           <DialogTitle>{titulo}</DialogTitle>
           {descricao ? <DialogDescription>{descricao}</DialogDescription> : null}

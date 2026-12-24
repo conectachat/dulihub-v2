@@ -384,8 +384,9 @@ describe("catálogo de pastas no aparelho", () => {
 
     await createDocumentType({ error: null }, formulario({ name: "Dentro", parent_id: mae.alvo }));
 
-    const itens = await fila.fila.orderBy("criada_em").toArray();
-    expect(itens[1].depende).toEqual([mae.alvo]);
+    // Pelo alvo, e não pela ordem: os dois podem nascer no mesmo milissegundo.
+    const dentro = (await fila.fila.toArray()).filter((i) => i.alvo !== mae.alvo);
+    expect(dentro.map((i) => i.depende)).toEqual([[mae.alvo]]);
   });
 
   it("excluir leva as descendentes, das folhas para a raiz, num item só", async () => {

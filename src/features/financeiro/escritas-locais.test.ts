@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BancoLocal } from "@/lib/local/banco";
 import { armazemDaFila, BancoDaFila } from "@/lib/local/banco-da-fila";
-import { drenar, type TransporteDaFila } from "@/lib/local/fila";
+import { drenar, type ItemDaFila, type TransporteDaFila } from "@/lib/local/fila";
 import { esquecerUsuarioLocal } from "@/lib/local/usuario";
 
 /**
@@ -36,6 +36,7 @@ vi.mock("@/lib/local/sincronizador", async (original) => ({
   sincronizarAgora: vi.fn(),
 }));
 
+const { filaDoUsuario } = await import("@/lib/local/sincronizador");
 const { MARCA_DA_SINCRONIA } = await import("@/lib/local/sessao");
 const {
   criarCobranca,
@@ -328,6 +329,42 @@ describe("criarCobranca em duas moedas (REC-13)", () => {
 
     expect(estado.error).toBe(frase);
     expect(await fila.fila.count()).toBe(0);
+  });
+
+  it.each<[string, Record<string, string[]>, string]>([
+    ["amount", { amount: ["3.000,00", "10.000,005"] }, "Parte 2: Valor com mais de dois decimais."],
+    [
+      "parcelas",
+      {
+        parcelas: [
+          plano([P1, 2000, "2026-12-28"]),
+          plano([P2, 5000, "2026-12-28"], [P3, 5000, "2027-01-28"]),
+        ],
+      },
+      "Parte 1: A soma das parcelas precisa fechar com o total.",
+    ],
+  ])("erro de %s também diz de qual parte é", async (_campo, extra, frase) => {
+    const estado = await criarCobranca({ error: null }, duasPartes(extra));
+
+    expect(estado.error).toBe(frase);
+    expect(await fila.fila.count()).toBe(0);
+  });
+
+  it("o aparelho falha ao guardar a segunda: nenhuma das duas fica na fila", async () => {
+    const recusar = (_id: unknown, item: ItemDaFila) => {
+      if (item.rotulo.endsWith("(R$)")) throw new Error("disco cheio");
+    };
+    const { fila: tabela } = filaDoUsuario(USUARIO);
+    tabela.hook("creating", recusar);
+    try {
+      const estado = await criarCobranca({ error: null }, duasPartes());
+
+      expect(estado.ok).toBeFalsy();
+      expect(estado.error).toMatch(/^Não foi possível guardar a alteração neste aparelho\./);
+      expect(await fila.fila.count()).toBe(0);
+    } finally {
+      tabela.hook("creating").unsubscribe(recusar);
+    }
   });
 
   it.each([

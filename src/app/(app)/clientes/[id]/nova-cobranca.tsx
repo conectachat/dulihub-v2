@@ -94,8 +94,9 @@ export function NovaCobranca({ personId }: { personId: string }) {
     );
   }
 
+  // Só o que a tela aceita: "3000,500" seria lido como três milhões.
   const valores = partes
-    .filter((p) => totalDos(p.campos) > 0)
+    .filter((p) => totalDos(p.campos) > 0 && erroDoValorDigitado(p.campos.total) === null)
     .map((p) => formatarMoeda(totalDos(p.campos), p.campos.moeda));
 
   return (
@@ -112,6 +113,7 @@ export function NovaCobranca({ personId }: { personId: string }) {
       salvar={duas ? "Criar cobranças" : "Criar cobrança"}
       pendente="Criando..."
       podeSalvar={partes.every(parteFechada)}
+      larga={duas}
       aoAbrir={() => setPartes([parteVazia("BRL")])}
     >
       {/* A organização quem põe é a ação, tirada da pessoa. */}

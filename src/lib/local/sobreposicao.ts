@@ -63,8 +63,11 @@ export function sobrepor(
 ): LinhaLocal[] {
   if (itens.length === 0) return linhas as LinhaLocal[];
 
+  // Tabela de chave dupla (`person_tags`) não tem `id`, e a fila só mexe por
+  // `id`: essas linhas passam direto, em vez de virarem uma só no mapa.
+  const semId = linhas.filter((l) => l.id == null) as LinhaLocal[];
   const porId = new Map<string, LinhaLocal>(
-    linhas.map((l) => [String(l.id), { ...l } as LinhaLocal]),
+    linhas.filter((l) => l.id != null).map((l) => [String(l.id), { ...l } as LinhaLocal]),
   );
   // A ordem importa: criar e depois renomear tem de terminar com o nome novo.
   const ordenados = [...itens].sort((a, b) => a.criada_em.localeCompare(b.criada_em));
@@ -145,5 +148,5 @@ export function sobrepor(
     }
   }
 
-  return [...porId.values()];
+  return [...semId, ...porId.values()];
 }

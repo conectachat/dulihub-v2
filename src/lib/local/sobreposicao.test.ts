@@ -153,6 +153,22 @@ describe("sobrepor", () => {
     expect(linhas.filter((l) => l.is_default)).toHaveLength(1);
   });
 
+  it("tabela sem `id` volta inteira, mesmo com a fila ocupada", () => {
+    // `person_tags` tem chave dupla. Indexadas por um `id` que não existe, as
+    // linhas viravam uma só, e a etiqueta contava uma pessoa.
+    const vinculos = [
+      { person_id: "p1", tag_id: "t1" },
+      { person_id: "p2", tag_id: "t1" },
+      { person_id: "p1", tag_id: "t2" },
+    ];
+
+    const linhas = sobrepor("person_tags", vinculos, [
+      item([{ tipo: "update", tabela: "tags", id: "t1", patch: { name: "Outra" } }]),
+    ]);
+
+    expect(linhas).toEqual(vinculos);
+  });
+
   it("RPC sem gêmeo local não inventa mudança nenhuma", () => {
     const linhas = sobrepor("tags", [t1], [
       item([{ tipo: "rpc", nome: "compactar_pagina", args: { p_page: "x" } }]),
