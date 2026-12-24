@@ -17,4 +17,9 @@ export type EstadoDaFicha = {
    * contato (CON-4). Com eles, **não gravou** — a tela pergunta antes.
    */
   parecidos?: ContatoParecido[];
+  /**
+   * Só na porta da equipe: o cliente enviou a ficha com o Editar aberto.
+   * **Não gravou** — a tela precisa ser relida antes de editar de novo.
+   */
+  fichaNova?: boolean;
 };

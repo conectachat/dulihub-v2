@@ -28,10 +28,15 @@ import { fichaDoFormulario } from "./schema";
  * Trocou o e-mail, o DDI ou o telefone para um que já existe em outro
  * contato? Não grava: devolve os parecidos (CON-4), como a edição de
  * contato. Só o reenvio com `CAMPO_CONFIRMAR_PARECIDO` grava assim mesmo.
+ *
+ * `fichaVista` é a ficha recebida que a tela mostrava quando o Editar foi
+ * aberto. Chegou outra? Não grava: o formulário manda todos os campos, e os
+ * que estavam em branco apagariam o que o cliente acabou de preencher.
  */
 export async function salvarCadastro(
   personId: string,
   formData: FormData,
+  fichaVista: string | null,
 ): Promise<EstadoDaFicha> {
   const supabase = await createClient();
 
@@ -64,6 +69,27 @@ export async function salvarCadastro(
       if (busca.error) return { error: busca.error };
       if (busca.parecidos.length > 0) return { error: null, parecidos: busca.parecidos };
     }
+  }
+
+  // Por último, colado na gravação: quanto menos tempo entre conferir e
+  // gravar, menor a chance de a ficha chegar no meio. O mesmo critério de
+  // `fichaRecebida` (regras.ts): a mais recente com os dados do cliente.
+  const { data: recebida, error: erroRecebida } = await supabase
+    .from("registration_forms")
+    .select("id")
+    .eq("person_id", personId)
+    .not("submitted_at", "is", null)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (erroRecebida) return { error: traduzirErro(erroRecebida) };
+  if ((recebida?.id ?? null) !== fichaVista) {
+    return {
+      error:
+        "O cliente enviou a ficha enquanto esta janela estava aberta. Nada foi salvo. " +
+        "Feche e abra Editar de novo para ver os dados dele.",
+      fichaNova: true,
+    };
   }
 
   const { error } = await supabase.rpc("salvar_cadastro", {

@@ -105,6 +105,7 @@ export function DadosCadastrais({
           personId={personId}
           ficha={ficha}
           dependentes={dependentes}
+          fichaRecebidaId={recebida?.id ?? null}
           semContato={parceiro !== null}
         />
       </CardHeader>
