@@ -237,6 +237,7 @@ telas incomoda; em trinta, ninguém consegue mais mudar nada.
 | Regra de e-mail, DDI e telefone | `erroDeContato` / `errosDeContato` (`@/lib/contato`) — a mesma de `private.contato_valido` |
 | Link para uma pessoa (contato ou cliente) | `enderecoDaPessoa` (`@/lib/pessoa`) — nunca `/contatos/${id}` escrito à mão; cliente mora em `/clientes/<id>` |
 | Revalidar depois de gravar algo da pessoa | `revalidarPessoa` (`@/lib/revalidar`) — as duas listas e os dois perfis |
+| Tela do servidor que espera resposta de fora (o cliente no link da ficha) | `AtualizarEnquantoEspera` — relê ao voltar à aba e a cada 30 s; desenhe só enquanto há espera |
 | Copiar telefone, e-mail ou link, com "Copiado" | `CopiarTexto` |
 | Abas com a aberta na URL (`?aba=`) | `AbasNaUrl` — troca por `history.replaceState`, sem refazer a página |
 | Busca de lista guardada na URL (`?q=`), com filtro de escolha única ao lado | `BuscaNaUrl` (prop `filtro`; filtro fora dela perde a corrida com a digitação quando o servidor demora) — buscar de novo volta para a primeira página |

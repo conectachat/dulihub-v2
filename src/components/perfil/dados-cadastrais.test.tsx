@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import type { CadastroDoContato } from "@/features/cadastro/queries";
@@ -13,7 +13,8 @@ vi.mock("@/features/cadastro/actions", () => ({
   marcarConferida: vi.fn(),
 }));
 // "Sim, é a mesma pessoa" no aviso de duplicado navega para o existente.
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
+const navegador = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => navegador }));
 
 /**
  * O cartão "Dados cadastrais" da ficha do contato: o que a equipe lê antes de
@@ -139,6 +140,25 @@ describe("DadosCadastrais", () => {
     expect(whatsapp.getAttribute("href")).toContain(
       encodeURIComponent(`${ORIGEM}/cadastro/tok-do-teste`),
     );
+  });
+
+  it("relê a página ao voltar à aba só enquanto o link espera o cliente", () => {
+    const voltar = () => {
+      navegador.refresh.mockClear();
+      window.dispatchEvent(new Event("focus"));
+      return navegador.refresh.mock.calls.length;
+    };
+
+    montar({ linkAtual: link() });
+    expect(voltar()).toBe(1);
+    cleanup();
+
+    montar({ linkAtual: link({ expires_at: "2026-10-01T12:00:00Z" }) });
+    expect(voltar()).toBe(0);
+    cleanup();
+
+    montar({ ficha: PREENCHIDA, fichaRecebida: recebida() });
+    expect(voltar()).toBe(0);
   });
 
   it("sem telefone, o atalho do WhatsApp não aparece — só o copiar", () => {
